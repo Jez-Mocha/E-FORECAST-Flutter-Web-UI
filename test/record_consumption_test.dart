@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:e_forecast/models/household.dart';
+import 'package:e_forecast/screens/historical_consumption_screen.dart';
 import 'package:e_forecast/screens/record_consumption_screen.dart';
 import 'package:e_forecast/services/api_service.dart';
 import 'package:e_forecast/theme/landing_colors.dart';
@@ -36,6 +37,7 @@ Finder field(String label) => find.byWidgetPredicate(
 Future<Future<bool?>> openForm(
   WidgetTester tester, {
   BillImagePicker? pickBillImage,
+  bool historical = false,
   Size size = const Size(1440, 1150),
 }) async {
   tester.view.devicePixelRatio = 1;
@@ -49,10 +51,12 @@ Future<Future<bool?>> openForm(
   );
   final result = navigator.currentState!.push<bool>(
     MaterialPageRoute(
-      builder: (_) => RecordConsumptionScreen(
-        household: household,
-        pickBillImage: pickBillImage,
-      ),
+      builder: (_) => historical
+          ? HistoricalConsumptionScreen(
+              household: household,
+              pickBillImage: pickBillImage,
+            )
+          : const RecordConsumptionScreen(household: household),
     ),
   );
   await tester.pumpAndSettle();
@@ -75,11 +79,6 @@ Future<void> tapOption(
   }
 }
 
-Future<void> selectManual(WidgetTester tester, String method) async {
-  await tapOption(tester, 'Manual Entry');
-  await tapOption(tester, method);
-}
-
 Future<void> submit(WidgetTester tester) async {
   final button = find.widgetWithText(ElevatedButton, 'Record Consumption');
   await tester.ensureVisible(button);
@@ -100,109 +99,101 @@ void main() {
   tearDown(ApiService.logout);
 
   testWidgets(
-    'shows only the current step and returns through the choices in dark mode',
+    'shows only historical choices, then the selected interface in dark mode',
     (tester) async {
-      var reads = 0;
+      var historyReads = 0;
       final client = MockClient((request) async {
         if (request.url.path == '/api/auth/login') {
           return jsonResponse({'token': testToken(role), 'role': role}, 200);
         }
-        reads++;
-        expect(request.url.path, '/api/consumption/latest-meter');
-        return jsonResponse({'has_previous_record': false}, 200);
+        expect(request.url.path, '/api/monthly-consumption/history');
+        historyReads++;
+        return jsonResponse({'records': []}, 200);
       });
-
       await http.runWithClient(() async {
-        final result = await openForm(tester, size: const Size(390, 850));
+        await openForm(tester, historical: true, size: const Size(390, 850));
         ThemeController.setMode(ThemeMode.dark);
         await tester.pumpAndSettle();
         expect(find.text('Upload Electricity Bill'), findsOneWidget);
-        expect(find.text('Manual Entry'), findsOneWidget);
-        expect(find.text('Meter Reading'), findsNothing);
+        expect(find.text('Manual Input'), findsOneWidget);
         expect(find.byType(TextFormField), findsNothing);
-        expect(reads, 0);
-
-        await tapOption(tester, 'Manual Entry');
-        expect(find.text('Upload Electricity Bill'), findsNothing);
-        expect(find.text('Meter Reading'), findsOneWidget);
-        expect(find.text('Single Month'), findsOneWidget);
-        expect(find.text('Historical Batch'), findsOneWidget);
-        expect(find.byType(TextFormField), findsNothing);
-        expect(reads, 0);
-
-        await tapOption(tester, 'Meter Reading');
-        expect(reads, 1);
-        expect(field('Current meter reading'), findsOneWidget);
-        expect(find.text('Single Month'), findsNothing);
-        await tapOption(tester, 'Manual Entry');
-        expect(find.text('Single Month'), findsOneWidget);
-        expect(field('Current meter reading'), findsNothing);
-
-        await tapOption(tester, 'Recording Options');
+        expect(historyReads, 0);
+        await tapOption(tester, 'Manual Input');
+        expect(field('Billed kWh 6'), findsOneWidget);
+        expect(find.text('Choose Bill Image'), findsNothing);
+        await tapOption(tester, 'Historical Options');
         await tapOption(tester, 'Upload Electricity Bill');
         expect(find.text('Choose Bill Image'), findsOneWidget);
-        expect(find.text('Historical Batch'), findsNothing);
+        expect(find.byType(TextFormField), findsNothing);
+        expect(historyReads, 2);
         expect(tester.takeException(), isNull);
-        await tapOption(tester, 'Recording Options');
-        await tapOption(tester, 'Test home');
-        expect(await result, isNull);
         ThemeController.resetToLight();
         ApiService.logout();
+        await tester.pumpWidget(const SizedBox());
       }, () => client);
     },
   );
 
   testWidgets(
-    'previews a bill, leaves missing fields blank and saves only corrected values after confirmation',
+    'reviews multiple scanned months and saves corrections in one batch',
     (tester) async {
       final png = base64Decode(_testPng);
       final now = DateTime.now();
-      final month = iso(DateTime(now.year, now.month));
-      final previous = iso(DateTime(now.year, now.month - 1));
-      var scans = 0;
-      var saves = 0;
+      String month(int index) => iso(DateTime(now.year, now.month - 5 + index));
+      var batches = 0;
       final client = MockClient((request) async {
         switch (request.url.path) {
           case '/api/auth/login':
             return jsonResponse({'token': testToken(role), 'role': role}, 200);
+          case '/api/monthly-consumption/history':
+            return jsonResponse({'records': []}, 200);
           case '/api/households/7/bill-ocr':
-            scans++;
-            expect(request.method, 'POST');
-            expect(request.headers['authorization'], startsWith('Bearer '));
+            expect(request.url.queryParameters, {'include_history': 'true'});
             expect(request.headers['content-type'], 'image/png');
+            expect(request.headers['authorization'], startsWith('Bearer '));
             expect(request.bodyBytes, png);
             return jsonResponse({
               'billing_month': null,
-              'consumption_kwh': 380.25,
-              'total_bill_amount': 2145.75,
+              'consumption_kwh': null,
+              'total_bill_amount': null,
+              'historical_records': [
+                {
+                  'billing_month': month(0).substring(0, 7),
+                  'consumption_kwh': 381.25,
+                },
+                {
+                  'billing_month': month(2).substring(0, 7),
+                  'consumption_kwh': null,
+                },
+                {
+                  'billing_month': month(5).substring(0, 7),
+                  'consumption_kwh': 120.25,
+                },
+              ],
             }, 200);
-          case '/api/monthly-consumption':
-            final billingMonth = saves == 0 ? month : previous;
+          case '/api/monthly-consumption/batch':
+            batches++;
             expect(jsonDecode(request.body), {
               'household_id': 7,
-              'billing_month': billingMonth,
-              'consumption_kwh': 180.25,
+              'records': [
+                for (var index = 0; index < 6; index++)
+                  {
+                    'billing_month': month(index),
+                    'consumption_kwh': index == 0
+                        ? 181.25
+                        : (index == 5 ? 120.25 : 100.5),
+                  },
+              ],
             });
-            if (saves++ == 0) {
-              return jsonResponse({
-                'error': {
-                  'code': 'DUPLICATE_MONTHLY_CONSUMPTION',
-                  'message': 'This month already has a saved record.',
-                },
-              }, 409);
-            }
-            return jsonResponse({
-              'billing_month': billingMonth.substring(0, 7),
-              'consumption_kwh': 180.25,
-            }, 201);
+            return jsonResponse({'total_records': 6}, 201);
           default:
             fail('Unexpected request ${request.url}');
         }
       });
-
       await http.runWithClient(() async {
         final result = await openForm(
           tester,
+          historical: true,
           pickBillImage: () async =>
               XFile.fromData(png, path: 'synthetic.png', name: 'synthetic.png'),
         );
@@ -218,47 +209,36 @@ void main() {
         );
         expect(find.text('Confirm and Save'), findsNothing);
         await tapOption(tester, 'Scan Bill');
-        expect(scans, 1);
-        expect(saves, 0);
+        expect(find.text('Review Historical Consumption'), findsOneWidget);
         expect(
-          tester.widget<TextField>(field('Billing Month')).controller!.text,
-          isEmpty,
+          tester.widget<TextField>(field('Billed kWh 1')).controller!.text,
+          '381.25',
         );
         expect(
-          tester
-              .widget<TextField>(field('Consumption in kWh'))
-              .controller!
-              .text,
-          '380.25',
+          tester.widget<TextField>(field('Billed kWh 3')).controller!.text,
+          '',
+        );
+        expect(
+          tester.widget<TextField>(field('Billed kWh 6')).controller!.text,
+          '120.25',
         );
         await tapOption(tester, 'Confirm and Save');
-        expect(find.text('Enter a billing month as YYYY-MM'), findsOneWidget);
-        expect(saves, 0);
-
-        await tester.enterText(field('Billing Month'), month.substring(0, 7));
-        await tester.enterText(field('Consumption in kWh'), '180.25');
-        await tester.enterText(field('Total Bill Amount (₱)'), '2100.00');
+        expect(batches, 0);
+        for (var row = 1; row <= 5; row++) {
+          final input = field('Billed kWh $row');
+          await tester.ensureVisible(input);
+          await tester.enterText(input, row == 1 ? '181.25' : '100.5');
+        }
         await tapOption(tester, 'Confirm and Save', settle: false);
-        expect(saves, 1);
+        expect(batches, 1);
         expect(
-          find.text('This month already has a saved record.'),
+          find.text('6 billing months recorded successfully.'),
           findsOneWidget,
         );
-        expect(
-          tester
-              .widget<TextField>(field('Consumption in kWh'))
-              .controller!
-              .text,
-          '180.25',
-        );
-
-        await tester.enterText(
-          field('Billing Month'),
-          previous.substring(0, 7),
-        );
-        await tapOption(tester, 'Confirm and Save', settle: false);
-        expect(saves, 2);
-        await confirmSuccess(tester, result);
+        await tester.pump(const Duration(seconds: 3));
+        await tester.pumpAndSettle();
+        expect(await result, isTrue);
+        ApiService.logout();
       }, () => client);
     },
   );
@@ -272,6 +252,9 @@ void main() {
         if (request.url.path == '/api/auth/login') {
           return jsonResponse({'token': testToken(role), 'role': role}, 200);
         }
+        if (request.url.path == '/api/monthly-consumption/history') {
+          return jsonResponse({'records': []}, 200);
+        }
         expect(request.url.path, '/api/households/7/bill-ocr');
         scans++;
         return jsonResponse({
@@ -281,6 +264,7 @@ void main() {
       await http.runWithClient(() async {
         await openForm(
           tester,
+          historical: true,
           pickBillImage: () async => XFile.fromData(
             base64Decode(picks++ == 0 ? 'bm90IGFuIGltYWdl' : _testPng),
             path: 'synthetic.png',
@@ -303,7 +287,7 @@ void main() {
           findsOneWidget,
         );
         await tapOption(tester, 'Enter Bill Details');
-        expect(field('Billing Month'), findsOneWidget);
+        expect(field('Billing Month 1'), findsOneWidget);
         expect(find.text('Confirm and Save'), findsOneWidget);
         ApiService.logout();
         await tester.pumpWidget(const SizedBox());
@@ -338,7 +322,7 @@ void main() {
               'records': [
                 for (var index = 0; index < 6; index++)
                   {
-                    'billing_month': month(-index),
+                    'billing_month': month(index - 5),
                     'consumption_kwh': 101.5 + index,
                   },
               ],
@@ -350,36 +334,36 @@ void main() {
       });
 
       await http.runWithClient(() async {
-        final result = await openForm(tester);
-        await selectManual(tester, 'Historical Batch');
+        final result = await openForm(tester, historical: true);
+        await tapOption(tester, 'Manual Input');
         for (var row = 1; row <= 6; row++) {
           final kwh = field('Billed kWh $row');
           await tester.ensureVisible(kwh);
           await tester.enterText(kwh, '${100.5 + row}');
         }
         final last = field('Billing Month 6');
-        await tester.enterText(last, monthText(0));
-        await submit(tester);
+        await tester.enterText(last, monthText(-1));
+        await tapOption(tester, 'Confirm and Save', settle: false);
         expect(find.text('This month appears twice'), findsNWidgets(2));
         await tester.enterText(last, monthText(1));
-        await submit(tester);
+        await tapOption(tester, 'Confirm and Save', settle: false);
         expect(find.text('Choose this month or earlier'), findsOneWidget);
         await tester.enterText(last, monthText(-6));
-        await submit(tester);
+        await tapOption(tester, 'Confirm and Save', settle: false);
         expect(find.text('This month is already saved'), findsOneWidget);
-        await tester.enterText(last, monthText(-5));
+        await tester.enterText(last, monthText(0));
         final third = field('Billing Month 3');
         await tester.ensureVisible(third);
         await tester.enterText(third, monthText(-8));
-        await submit(tester);
+        await tapOption(tester, 'Confirm and Save', settle: false);
         expect(
           find.textContaining('six saved and entered billing months'),
           findsOneWidget,
         );
         expect(batches, 0);
         await tester.ensureVisible(third);
-        await tester.enterText(third, monthText(-2));
-        await submit(tester);
+        await tester.enterText(third, monthText(-3));
+        await tapOption(tester, 'Confirm and Save', settle: false);
         expect(batches, 1);
         expect(
           find.text('6 billing months recorded successfully.'),
@@ -389,6 +373,63 @@ void main() {
         await tester.pumpAndSettle();
         expect(await result, isTrue);
         ApiService.logout();
+      }, () => client);
+    },
+  );
+
+  testWidgets(
+    'refreshes the month check when a concurrent save rejects the batch',
+    (tester) async {
+      final now = DateTime.now();
+      final savedMonth = iso(DateTime(now.year, now.month)).substring(0, 7);
+      var reads = 0;
+      var writes = 0;
+      final client = MockClient((request) async {
+        switch (request.url.path) {
+          case '/api/auth/login':
+            return jsonResponse({'token': testToken(role), 'role': role}, 200);
+          case '/api/monthly-consumption/history':
+            return jsonResponse({
+              'records': [
+                if (reads++ > 0)
+                  {'billing_month': savedMonth, 'consumption_kwh': 192},
+              ],
+            }, 200);
+          case '/api/monthly-consumption/batch':
+            writes++;
+            return jsonResponse({
+              'error': {
+                'code': 'DUPLICATE_MONTHLY_CONSUMPTION',
+                'message': 'This month was saved by another request.',
+              },
+            }, 409);
+          default:
+            fail('Unexpected request ${request.url}');
+        }
+      });
+      await http.runWithClient(() async {
+        await openForm(tester, historical: true);
+        await tapOption(tester, 'Manual Input');
+        for (var row = 1; row <= 6; row++) {
+          final input = field('Billed kWh $row');
+          await tester.ensureVisible(input);
+          await tester.enterText(input, '101');
+        }
+        await tapOption(tester, 'Confirm and Save');
+        expect(
+          find.text('This month was saved by another request.'),
+          findsOneWidget,
+        );
+        expect(reads, 2);
+        expect(
+          tester.widget<TextField>(field('Billed kWh 6')).controller!.text,
+          '101',
+        );
+        await tapOption(tester, 'Confirm and Save');
+        expect(find.text('This month is already saved'), findsOneWidget);
+        expect(writes, 1);
+        ApiService.logout();
+        await tester.pumpWidget(const SizedBox());
       }, () => client);
     },
   );
@@ -424,7 +465,10 @@ void main() {
 
     await http.runWithClient(() async {
       final result = await openForm(tester);
-      await selectManual(tester, 'Meter Reading');
+      expect(find.text('Meter Reading'), findsOneWidget);
+      expect(find.text('Upload Electricity Bill'), findsNothing);
+      expect(find.text('Manual Input'), findsNothing);
+      expect(find.text('Single Month'), findsNothing);
       final previous = tester.widget<TextField>(
         field('Previous meter reading'),
       );
@@ -456,7 +500,10 @@ void main() {
 
     await http.runWithClient(() async {
       await openForm(tester);
-      await selectManual(tester, 'Meter Reading');
+      expect(find.text('Meter Reading'), findsOneWidget);
+      expect(find.text('Upload Electricity Bill'), findsNothing);
+      expect(find.text('Manual Input'), findsNothing);
+      expect(find.text('Single Month'), findsNothing);
       expect(find.textContaining('Choose a date after'), findsNothing);
       expect(find.text('Enter the current meter reading'), findsNothing);
       await tester.enterText(field('Current meter reading'), '16');
@@ -492,7 +539,10 @@ void main() {
 
       await http.runWithClient(() async {
         final result = await openForm(tester);
-        await selectManual(tester, 'Meter Reading');
+        expect(find.text('Meter Reading'), findsOneWidget);
+        expect(find.text('Upload Electricity Bill'), findsNothing);
+        expect(find.text('Manual Input'), findsNothing);
+        expect(find.text('Single Month'), findsNothing);
         await tester.enterText(field('Previous meter reading'), '9');
         await tester.enterText(field('Current meter reading'), '10.25');
         await submit(tester);
@@ -504,67 +554,6 @@ void main() {
         await tester.pumpAndSettle();
         await submit(tester);
         expect(attempts, 1);
-        await confirmSuccess(tester, result);
-      }, () => client);
-    },
-  );
-
-  testWidgets(
-    'Single Month works without meter history and shows backend errors',
-    (tester) async {
-      final now = DateTime.now();
-      final month = DateTime(now.year, now.month);
-      var attempts = 0;
-      final client = MockClient((request) async {
-        if (request.url.path == '/api/auth/login') {
-          return jsonResponse({'token': testToken(role), 'role': role}, 200);
-        }
-        if (request.url.path == '/api/consumption/latest-meter') {
-          return jsonResponse({
-            'error': {'message': 'History unavailable'},
-          }, 503);
-        }
-        expect(request.url.path, '/api/monthly-consumption');
-        expect(jsonDecode(request.body), {
-          'household_id': 7,
-          'billing_month': iso(month),
-          'consumption_kwh': 42.5,
-        });
-        if (attempts++ == 0) {
-          return jsonResponse({
-            'error': {
-              'code': 'DUPLICATE_MONTHLY_CONSUMPTION',
-              'message': 'A record already exists for this billing month.',
-            },
-          }, 409);
-        }
-        return jsonResponse({
-          'billing_month': iso(month).substring(0, 7),
-          'consumption_kwh': 42.5,
-        }, 201);
-      });
-
-      await http.runWithClient(() async {
-        final result = await openForm(tester);
-        await selectManual(tester, 'Meter Reading');
-        expect(find.text('Retry meter history'), findsOneWidget);
-        await tapOption(tester, 'Manual Entry');
-        await tapOption(tester, 'Single Month');
-        expect(field('Previous meter reading'), findsNothing);
-        await tester.enterText(field('Consumption in kWh'), '42.5');
-        await submit(tester);
-        expect(
-          find.text('A record already exists for this billing month.'),
-          findsOneWidget,
-        );
-        expect(
-          tester
-              .widget<TextField>(field('Consumption in kWh'))
-              .controller
-              ?.text,
-          '42.5',
-        );
-        await submit(tester);
         await confirmSuccess(tester, result);
       }, () => client);
     },

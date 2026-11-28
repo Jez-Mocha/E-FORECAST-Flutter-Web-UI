@@ -1,6 +1,9 @@
 import 'dart:io';
 
-import 'package:e_forecast/screens/record_consumption_screen.dart';
+import 'package:e_forecast/models/household.dart';
+import 'package:e_forecast/screens/historical_consumption_screen.dart';
+import 'package:e_forecast/screens/usage_history_screen.dart';
+import 'package:e_forecast/screens/usage_monitoring_screen.dart';
 import 'package:e_forecast/services/api_service.dart';
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 import 'package:flutter/material.dart';
@@ -23,6 +26,10 @@ Future<void> _submitLive(
 ) async {
   await tester.ensureVisible(button);
   await tester.runAsync(() => tester.tap(button));
+  await _waitFor(tester, outcome);
+}
+
+Future<void> _waitFor(WidgetTester tester, Finder outcome) async {
   for (var step = 0; step < 300; step++) {
     await tester.pump(const Duration(milliseconds: 32));
     if (outcome.evaluate().isNotEmpty) return;
@@ -36,7 +43,7 @@ Future<void> _submitLive(
 Future<void> _closeSuccess(WidgetTester tester, Future<bool?> result) async {
   await tester.pump(const Duration(milliseconds: 250));
   await tester.tap(find.text('Done'));
-  final screen = find.byType(RecordConsumptionScreen);
+  final screen = find.byType(HistoricalConsumptionScreen);
   for (var step = 0; step < 100 && screen.evaluate().isNotEmpty; step++) {
     await tester.pump(const Duration(milliseconds: 32));
     await tester.runAsync(
@@ -69,132 +76,170 @@ void main() {
       String monthText(int offset) => iso(month(offset)).substring(0, 7);
 
       await http.runWithClient(() async {
-        final household = (await tester.runAsync(() async {
+        final homes = (await tester.runAsync(() async {
           final stamp = DateTime.now().millisecondsSinceEpoch;
           await ApiService.register(
-            username: 'web_ocr_$stamp',
-            email: 'web_ocr_$stamp@gmail.com',
+            username: 'web_reconciled_$stamp',
+            email: 'web_reconciled_$stamp@gmail.com',
             password: 'local-ocr-$stamp',
           );
-          final home = await ApiService.createHousehold(
-            householdName: 'Synthetic OCR web test',
+          Future<Household> home(String suffix) => ApiService.createHousehold(
+            householdName: 'Historical test $suffix',
             address: 'Test street, Test city',
-            meterNumber: 'OCR-$stamp',
+            meterNumber: '$suffix-$stamp',
             numberOfAppliances: 8,
             electricityProvider: 'ANECO',
             billingCycleDay: 18,
           );
-          for (var offset = -5; offset <= -2; offset++) {
-            await ApiService.recordMonthlyConsumption(
-              householdId: home.id!,
-              billingMonth: month(offset),
-              consumptionKwh: 100,
-            );
-          }
-          return home;
+          return (manual: await home('MANUAL'), scan: await home('OCR'));
         }))!;
-        final id = household.id!;
+        final id = homes.scan.id!;
         final image = File(_imagePath).readAsBytesSync();
 
         final navigator = GlobalKey<NavigatorState>();
         await tester.pumpWidget(
           MaterialApp(navigatorKey: navigator, home: const Scaffold()),
         );
-        Future<bool?> open() => navigator.currentState!.push<bool>(
-          MaterialPageRoute(
-            builder: (_) => RecordConsumptionScreen(
-              household: household,
-              pickBillImage: () async => XFile.fromData(
-                image,
-                path: 'synthetic.png',
-                name: 'synthetic.png',
-              ),
+        Future<bool?> open(Widget child) => navigator.currentState!.push<bool>(
+          MaterialPageRoute(builder: (_) => child),
+        );
+
+        final confirm = find.byWidgetPredicate(
+          (widget) =>
+              widget is FilledButton &&
+              widget.onPressed != null &&
+              widget.child != null,
+        );
+        final success = find.text('6 billing months recorded successfully.');
+        final manual = open(
+          HistoricalConsumptionScreen(household: homes.manual),
+        );
+        await tester.pumpAndSettle();
+        await _submitLive(
+          tester,
+          find.text('Manual Input'),
+          field('Billed kWh 6'),
+        );
+        await _waitFor(
+          tester,
+          find.descendant(of: confirm, matching: find.text('Confirm and Save')),
+        );
+        for (var index = 1; index <= 6; index++) {
+          final input = field('Billed kWh $index');
+          await tester.ensureVisible(input);
+          await tester.enterText(input, '100.25');
+        }
+        await _submitLive(tester, find.text('Confirm and Save'), success);
+        await _closeSuccess(tester, manual);
+
+        final scanned = open(
+          HistoricalConsumptionScreen(
+            household: homes.scan,
+            pickBillImage: () async => XFile.fromData(
+              image,
+              path: 'synthetic.png',
+              name: 'synthetic.png',
             ),
           ),
         );
-
-        final manual = open();
         await tester.pumpAndSettle();
-        await tapOption(tester, 'Manual Entry');
-        await tapOption(tester, 'Single Month');
-        await tester.enterText(field('Consumption in kWh'), '120.25');
-        final success = find.text('Consumption recorded successfully.');
         await _submitLive(
           tester,
-          find.widgetWithText(ElevatedButton, 'Record Consumption'),
-          success,
+          find.text('Upload Electricity Bill'),
+          find.text('Choose Bill Image'),
         );
-        await _closeSuccess(tester, manual);
-
-        final scanned = open();
-        await tester.pumpAndSettle();
-        await tapOption(tester, 'Upload Electricity Bill');
         await tapOption(tester, 'Choose Bill Image');
         await _submitLive(
           tester,
           find.text('Scan Bill'),
-          find.text('Review Bill Details'),
+          find.text('Review Historical Consumption'),
         );
         expect(
-          tester.widget<TextField>(field('Billing Month')).controller!.text,
-          monthText(-1),
+          tester.widget<TextField>(field('Billing Month 1')).controller!.text,
+          monthText(-5),
         );
         expect(
-          tester
-              .widget<TextField>(field('Consumption in kWh'))
-              .controller!
-              .text,
+          tester.widget<TextField>(field('Billed kWh 1')).controller!.text,
           '186.25',
         );
         expect(
-          tester
-              .widget<TextField>(field('Total Bill Amount (₱)'))
-              .controller!
-              .text,
-          '2145.75',
+          tester.widget<TextField>(field('Billed kWh 3')).controller!.text,
+          '',
+        );
+        expect(
+          tester.widget<TextField>(field('Billed kWh 6')).controller!.text,
+          '120.25',
         );
         final before = (await tester.runAsync(
           () => ApiService.getMonthlyConsumptionHistory(id),
         ))!;
-        expect(before, hasLength(5));
-        await tester.runAsync(
-          () => expectLater(
-            ApiService.generateForecast(householdId: id),
-            throwsA(
-              isA<ApiException>().having(
-                (e) => e.code,
-                'code',
-                'INSUFFICIENT_HISTORICAL_DATA',
-              ),
-            ),
-          ),
-        );
+        expect(before, isEmpty);
 
-        await tester.enterText(field('Billing Month'), monthText(0));
-        await tester.enterText(field('Consumption in kWh'), '185.75');
-        await _submitLive(
+        await tester.ensureVisible(field('Billed kWh 1'));
+        await tester.enterText(field('Billed kWh 1'), '185.75');
+        for (var index = 3; index <= 5; index++) {
+          final input = field('Billed kWh $index');
+          await tester.ensureVisible(input);
+          await tester.enterText(input, '100');
+        }
+        await _waitFor(
           tester,
-          find.text('Confirm and Save'),
-          find.textContaining('already exists'),
+          find.descendant(of: confirm, matching: find.text('Confirm and Save')),
         );
-        await tester.enterText(field('Billing Month'), monthText(-1));
         await _submitLive(tester, find.text('Confirm and Save'), success);
         await _closeSuccess(tester, scanned);
 
         await tester.runAsync(() async {
+          expect(
+            await ApiService.getMonthlyConsumptionHistory(homes.manual.id!),
+            hasLength(6),
+          );
           final history = await ApiService.getMonthlyConsumptionHistory(id);
           expect(history, hasLength(6));
           expect(
-            history.singleWhere((row) => row.month == month(-1)).kwh,
+            history.singleWhere((row) => row.month == month(-5)).kwh,
             185.75,
           );
           expect(
             history.singleWhere((row) => row.month == month(0)).kwh,
             120.25,
           );
+          await expectLater(
+            ApiService.recordMonthlyConsumptionBatch(
+              householdId: id,
+              records: history,
+            ),
+            throwsA(
+              isA<ApiException>().having(
+                (error) => error.code,
+                'code',
+                'DUPLICATE_MONTHLY_CONSUMPTION',
+              ),
+            ),
+          );
+          expect(
+            await ApiService.getMonthlyConsumptionHistory(id),
+            hasLength(6),
+          );
           final forecast = await ApiService.generateForecast(householdId: id);
           expect(forecast.month, month(1));
         });
+        // Fetch actual billed records through both reporting screens.
+        for (final view in [
+          UsageHistoryScreen(household: homes.scan),
+          UsageMonitoringScreen(household: homes.scan),
+        ]) {
+          await tester.runAsync(() async {
+            open(view);
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 400));
+          });
+          final monthlyTab = find.text('Billed Monthly Usage').hitTestable();
+          await _waitFor(tester, monthlyTab);
+          await _submitLive(tester, monthlyTab, find.text('185.75 kWh'));
+          navigator.currentState!.pop();
+          await tester.pumpAndSettle();
+        }
         ApiService.logout();
         await tester.pumpWidget(const SizedBox());
       }, () => IOClient(_RealHttpOverrides().createHttpClient(null)));

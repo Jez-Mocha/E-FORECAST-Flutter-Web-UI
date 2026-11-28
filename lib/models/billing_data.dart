@@ -75,21 +75,42 @@ class MonthlyConsumption {
       );
 }
 
+/// A printed historical month may have an unreadable consumption value.
+class HistoricalOcrRecord {
+  const HistoricalOcrRecord({required this.month, this.kwh});
+
+  final DateTime month;
+  final double? kwh;
+
+  factory HistoricalOcrRecord.fromJson(Map<String, dynamic> json) =>
+      HistoricalOcrRecord(
+        month:
+            MonthlyConsumption.parseMonth(json['billing_month'] as String) ??
+            (throw const FormatException('Invalid OCR billing month')),
+        kwh: (json['consumption_kwh'] as num?)?.toDouble(),
+      );
+}
+
 /// An OCR draft. Every field requires review before saving consumption.
 class BillOcrDraft {
   const BillOcrDraft({
     this.billingMonth,
     this.consumptionKwh,
     this.totalBillAmount,
+    this.historicalRecords = const [],
   });
 
   final String? billingMonth;
   final double? consumptionKwh;
   final double? totalBillAmount;
+  final List<HistoricalOcrRecord> historicalRecords;
 
   factory BillOcrDraft.fromJson(Map<String, dynamic> json) => BillOcrDraft(
     billingMonth: json['billing_month'] as String?,
     consumptionKwh: (json['consumption_kwh'] as num?)?.toDouble(),
     totalBillAmount: (json['total_bill_amount'] as num?)?.toDouble(),
+    historicalRecords: ((json['historical_records'] as List?) ?? const [])
+        .map((row) => HistoricalOcrRecord.fromJson(row as Map<String, dynamic>))
+        .toList(growable: false),
   );
 }

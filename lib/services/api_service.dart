@@ -225,9 +225,11 @@ class ApiService {
     required int householdId,
     required Uint8List image,
     required String contentType,
+    bool includeHistory = false,
   }) async {
     final result = await _request(
       '/api/households/$householdId/bill-ocr',
+      query: includeHistory ? {'include_history': 'true'} : null,
       imageBytes: image,
       contentType: contentType,
       timeout: const Duration(seconds: 35),

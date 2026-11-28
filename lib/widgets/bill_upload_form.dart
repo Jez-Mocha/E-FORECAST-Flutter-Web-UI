@@ -25,47 +25,38 @@ class BillUploadForm extends StatefulWidget {
   const BillUploadForm({
     super.key,
     required this.householdId,
-    required this.onSavingChanged,
-    required this.onRecorded,
+    required this.onDraft,
+    this.enabled = true,
     this.pickImage,
   });
 
   final int? householdId;
-  final ValueChanged<bool> onSavingChanged;
-  final Future<void> Function(double) onRecorded;
+  final ValueChanged<BillOcrDraft?> onDraft;
+  final bool enabled;
   final BillImagePicker? pickImage;
 
   @override
   State<BillUploadForm> createState() => _BillUploadFormState();
 }
 
-enum _Action { picking, scanning, saving }
+enum _Action { picking, scanning }
 
 class _BillUploadFormState extends State<BillUploadForm> {
   static const _maxBytes = 5 * 1024 * 1024;
-  final _form = GlobalKey<FormState>();
-  final _month = TextEditingController();
-  final _kwh = TextEditingController();
-  final _amount = TextEditingController();
-
   MemoryImage? _preview;
   String? _mime;
   _Action? _action;
   String? _error;
-  String? _reviewNote;
   bool _reviewing = false;
 
   @override
   void dispose() {
     _preview?.evict();
-    _month.dispose();
-    _kwh.dispose();
-    _amount.dispose();
     super.dispose();
   }
 
   Future<void> _chooseImage() async {
-    if (_action != null) return;
+    if (_action != null || !widget.enabled) return;
     setState(() {
       _action = _Action.picking;
       _error = null;
@@ -110,11 +101,8 @@ class _BillUploadFormState extends State<BillUploadForm> {
         _preview = MemoryImage(bytes);
         _mime = mime;
         _reviewing = false;
-        _reviewNote = null;
-        _month.clear();
-        _kwh.clear();
-        _amount.clear();
       });
+      widget.onDraft(null);
     } on FormatException catch (error) {
       if (mounted) setState(() => _error = error.message);
     } catch (_) {
@@ -129,7 +117,9 @@ class _BillUploadFormState extends State<BillUploadForm> {
   Future<void> _scan() async {
     final preview = _preview;
     final id = widget.householdId;
-    if (_action != null || preview == null || id == null) return;
+    if (!widget.enabled || _action != null || preview == null || id == null) {
+      return;
+    }
     setState(() {
       _action = _Action.scanning;
       _error = null;
@@ -139,20 +129,11 @@ class _BillUploadFormState extends State<BillUploadForm> {
         householdId: id,
         image: preview.bytes,
         contentType: _mime!,
+        includeHistory: true,
       );
       if (!mounted) return;
-      final month = draft.billingMonth;
-      final kwh = draft.consumptionKwh;
-      final amount = draft.totalBillAmount;
-      setState(() {
-        _month.text = month ?? '';
-        _kwh.text = kwh?.toStringAsFixed(2) ?? '';
-        _amount.text = amount?.toStringAsFixed(2) ?? '';
-        _reviewing = true;
-        _reviewNote = month == null || kwh == null || amount == null
-            ? 'Some values could not be read. Fill in the required fields from your bill.'
-            : null;
-      });
+      setState(() => _reviewing = true);
+      widget.onDraft(draft);
     } on ApiException catch (error) {
       if (!mounted) return;
       setState(
@@ -168,57 +149,9 @@ class _BillUploadFormState extends State<BillUploadForm> {
     }
   }
 
-  Future<void> _confirm() async {
-    final id = widget.householdId;
-    if (_action != null ||
-        id == null ||
-        !(_form.currentState?.validate() ?? false)) {
-      return;
-    }
-    setState(() {
-      _action = _Action.saving;
-      _error = null;
-    });
-    widget.onSavingChanged(true);
-    try {
-      final saved = await ApiService.recordMonthlyConsumption(
-        householdId: id,
-        billingMonth: MonthlyConsumption.parseMonth(_month.text)!,
-        consumptionKwh: double.parse(_kwh.text.trim()),
-      );
-      if (mounted) await widget.onRecorded(saved.kwh);
-    } on ApiException catch (error) {
-      if (mounted) setState(() => _error = error.message);
-    } finally {
-      if (mounted) {
-        widget.onSavingChanged(false);
-        setState(() => _action = null);
-      }
-    }
-  }
-
-  String? _validateMonth(String? value) {
-    final month = MonthlyConsumption.parseMonth(value ?? '');
-    if (month == null) return 'Enter a billing month as YYYY-MM';
-    final now = DateTime.now();
-    if (month.isAfter(DateTime(now.year, now.month))) {
-      return 'Choose this month or earlier';
-    }
-    return null;
-  }
-
-  String? _validateAmount(String? value) {
-    final text = value?.trim() ?? '';
-    if (text.isEmpty) return null;
-    if (!RegExp(r'^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$').hasMatch(text)) {
-      return 'Enter an amount such as 1250.50';
-    }
-    return null;
-  }
-
   @override
   Widget build(BuildContext context) {
-    final busy = _action != null;
+    final busy = _action != null || !widget.enabled;
     final id = widget.householdId;
     final preview = _preview;
     return GlassCard(
@@ -301,14 +234,16 @@ class _BillUploadFormState extends State<BillUploadForm> {
               TextButton(
                 onPressed: busy
                     ? null
-                    : () => setState(() {
-                        _reviewing = true;
-                        _error = null;
-                      }),
+                    : () {
+                        setState(() {
+                          _reviewing = true;
+                          _error = null;
+                        });
+                        widget.onDraft(const BillOcrDraft());
+                      },
                 child: const Text('Enter Bill Details'),
               ),
             ],
-            if (_reviewing) _reviewFields(busy),
             if (_error case final error?) ...[
               const SizedBox(height: 12),
               Semantics(
@@ -327,78 +262,6 @@ class _BillUploadFormState extends State<BillUploadForm> {
 
   TextStyle get _secondaryText =>
       TextStyle(color: LandingColors.textSecondary, fontSize: AppText.body);
-
-  Widget _reviewFields(bool busy) => Padding(
-    padding: const EdgeInsets.only(top: 24),
-    child: Form(
-      key: _form,
-      autovalidateMode: AutovalidateMode.onUserInteraction,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Review Bill Details',
-            style: TextStyle(
-              color: LandingColors.textPrimary,
-              fontSize: AppText.cardTitle,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Check the values against your bill. Only the billing month and kWh are saved.',
-            style: _secondaryText,
-          ),
-          if (_reviewNote case final note?) ...[
-            const SizedBox(height: 8),
-            Semantics(
-              liveRegion: true,
-              child: Text(note, style: _secondaryText),
-            ),
-          ],
-          const SizedBox(height: 16),
-          TextFormField(
-            controller: _month,
-            enabled: !busy,
-            decoration: const InputDecoration(
-              labelText: 'Billing Month',
-              hintText: 'YYYY-MM',
-            ),
-            validator: _validateMonth,
-            textInputAction: TextInputAction.next,
-          ),
-          const SizedBox(height: 12),
-          TextFormField(
-            controller: _kwh,
-            enabled: !busy,
-            decoration: const InputDecoration(labelText: 'Consumption in kWh'),
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            validator: MonthlyConsumption.validateKwh,
-            textInputAction: TextInputAction.next,
-          ),
-          const SizedBox(height: 12),
-          TextFormField(
-            controller: _amount,
-            enabled: !busy,
-            decoration: const InputDecoration(
-              labelText: 'Total Bill Amount (₱)',
-              helperText: 'Optional. For review.',
-            ),
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            validator: _validateAmount,
-          ),
-          const SizedBox(height: 20),
-          FilledButton.icon(
-            onPressed: busy ? null : _confirm,
-            icon: const Icon(Icons.check_rounded),
-            label: Text(
-              _action == _Action.saving ? 'Saving…' : 'Confirm and Save',
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
 }
 
 // Read dimensions from PNG IHDR or the JPEG Start of Frame before decoding

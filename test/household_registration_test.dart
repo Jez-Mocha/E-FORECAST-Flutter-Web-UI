@@ -93,6 +93,25 @@ void main() {
         MaterialApp(home: HouseholdDashboardScreen(household: household)),
       );
       await tester.pumpAndSettle();
+      for (final title in [
+        'Record Consumption',
+        'Historical Consumption',
+        'Usage History',
+        'Usage Monitoring',
+        'Forecast & Bill',
+      ]) {
+        expect(find.text(title), findsOneWidget);
+      }
+      final history = find.text('Add historical usage');
+      await tester.ensureVisible(history);
+      await tester.tap(history);
+      await tester.pumpAndSettle();
+      expect(find.text('Upload Electricity Bill'), findsOneWidget);
+      expect(find.text('Manual Input'), findsOneWidget);
+      expect(find.byType(TextFormField), findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
       expect(find.textContaining('₱8.125', findRichText: true), findsOneWidget);
       ApiService.logout();
       await tester.pumpWidget(const SizedBox());

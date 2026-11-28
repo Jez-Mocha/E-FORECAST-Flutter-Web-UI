@@ -17,6 +17,7 @@ import '../theme/app_tokens.dart';
 import '../theme/landing_colors.dart';
 import '../widgets/app_back_link.dart';
 import '../widgets/app_top_bar.dart';
+import 'historical_consumption_screen.dart';
 import 'record_consumption_screen.dart';
 
 typedef _BillEstimate = ({
@@ -161,6 +162,21 @@ class _ForecastBillScreenState extends State<ForecastBillScreen> {
     if (!mounted || saved != true) return;
     setState(() {
       _bill = _loadBill();
+      _result = null;
+      _historyMessage = null;
+      _errorMessage = null;
+    });
+  }
+
+  Future<void> _openHistoricalConsumption() async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) =>
+            HistoricalConsumptionScreen(household: widget.household),
+      ),
+    );
+    if (!mounted || saved != true) return;
+    setState(() {
       _result = null;
       _historyMessage = null;
       _errorMessage = null;
@@ -410,11 +426,11 @@ class _ForecastBillScreenState extends State<ForecastBillScreen> {
         icon: Icons.insights_outlined,
         title: 'Monthly consumption history needed',
         message:
-            '$_historyMessage Use Single Month to fill individual gaps or Historical Batch to add six or more billing months.',
+            '$_historyMessage Open Historical Consumption to add billed months.',
         action: LandingPrimaryButton(
-          label: 'Record Consumption',
+          label: 'Historical Consumption',
           large: false,
-          onPressed: _openRecordConsumption,
+          onPressed: _openHistoricalConsumption,
         ),
       );
     }
@@ -442,7 +458,7 @@ class _ForecastBillScreenState extends State<ForecastBillScreen> {
         title: 'Ready to forecast',
         message:
             'Predict next-month use and its estimated bill from at least '
-            'six consecutive billed months from an uploaded bill, Single Month, or Historical Batch.',
+            'six consecutive billed months from Historical Consumption.',
         action: LandingPrimaryButton(
           label: 'Generate Forecast',
           onPressed: _generate,

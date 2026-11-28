@@ -14,6 +14,7 @@ import '../widgets/app_message.dart';
 import '../widgets/app_top_bar.dart';
 import 'add_household_screen.dart';
 import 'forecast_bill_screen.dart';
+import 'historical_consumption_screen.dart';
 import 'record_consumption_screen.dart';
 import 'usage_history_screen.dart';
 import 'usage_monitoring_screen.dart';
@@ -82,6 +83,14 @@ class _HouseholdDashboardScreenState extends State<HouseholdDashboardScreen> {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => RecordConsumptionScreen(household: household),
+      ),
+    );
+  }
+
+  void _openHistoricalConsumption(BuildContext context) {
+    Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => HistoricalConsumptionScreen(household: household),
       ),
     );
   }
@@ -182,6 +191,8 @@ class _HouseholdDashboardScreenState extends State<HouseholdDashboardScreen> {
                         const SizedBox(height: 16),
                         _ToolGrid(
                           onRecord: () => _openRecordConsumption(context),
+                          onHistorical: () =>
+                              _openHistoricalConsumption(context),
                           onHistory: () => _openUsageHistory(context),
                           onMonitoring: () => _openUsageMonitoring(context),
                           onForecast: () => _openForecastBill(context),
@@ -574,16 +585,17 @@ class _InfoNote extends StatelessWidget {
 
 // ── Household tools ─────────────────────────────────────────────────────────
 
-/// Record Consumption as a full-width primary card, then the three other
-/// tools in an equal row below it.
+/// Two entry cards followed by the three reporting tools.
 class _ToolGrid extends StatelessWidget {
   final VoidCallback onRecord;
+  final VoidCallback onHistorical;
   final VoidCallback onHistory;
   final VoidCallback onMonitoring;
   final VoidCallback onForecast;
 
   const _ToolGrid({
     required this.onRecord,
+    required this.onHistorical,
     required this.onHistory,
     required this.onMonitoring,
     required this.onForecast,
@@ -593,58 +605,82 @@ class _ToolGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     const gap = 16.0;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _PrimaryToolCard(
-          icon: Icons.edit_note_rounded,
-          title: 'Record Consumption',
-          description:
-              'Enter your previous and current meter readings to keep your '
-              'usage, forecast and bill up to date.',
-          actionLabel: 'Record readings',
-          onTap: onRecord,
-        ),
-        const SizedBox(height: gap),
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: _ToolCard(
-                  icon: Icons.history_rounded,
-                  accent: AppAccent.purple,
-                  title: 'Usage History',
-                  description:
-                      'Browse past readings and how much you used each period.',
-                  onTap: onHistory,
-                ),
-              ),
-              const SizedBox(width: gap),
-              Expanded(
-                child: _ToolCard(
-                  icon: Icons.show_chart_rounded,
-                  accent: AppAccent.green,
-                  title: 'Usage Monitoring',
-                  description:
-                      'Follow your electricity usage trends over time.',
-                  onTap: onMonitoring,
-                ),
-              ),
-              const SizedBox(width: gap),
-              Expanded(
-                child: _ToolCard(
-                  icon: Icons.auto_graph_rounded,
-                  accent: AppAccent.orange,
-                  title: 'Forecast & Bill',
-                  description: 'See projected usage and an estimated bill for this cycle.',
-                  onTap: onForecast,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
+    final entryCards = <Widget>[
+      _PrimaryToolCard(
+        icon: Icons.edit_note_rounded,
+        title: 'Record Consumption',
+        description: 'Enter your previous and current meter readings.',
+        actionLabel: 'Record readings',
+        onTap: onRecord,
+      ),
+      _PrimaryToolCard(
+        icon: Icons.calendar_month_rounded,
+        title: 'Historical Consumption',
+        description: 'Scan a bill or add historical monthly kWh manually.',
+        actionLabel: 'Add historical usage',
+        onTap: onHistorical,
+      ),
+    ];
+    final reportCards = <Widget>[
+      _ToolCard(
+        icon: Icons.history_rounded,
+        accent: AppAccent.purple,
+        title: 'Usage History',
+        description: 'Browse past readings and billed monthly usage.',
+        onTap: onHistory,
+      ),
+      _ToolCard(
+        icon: Icons.show_chart_rounded,
+        accent: AppAccent.green,
+        title: 'Usage Monitoring',
+        description: 'Follow your electricity usage trends over time.',
+        onTap: onMonitoring,
+      ),
+      _ToolCard(
+        icon: Icons.auto_graph_rounded,
+        accent: AppAccent.orange,
+        title: 'Forecast & Bill',
+        description: 'See projected usage and estimated electricity costs.',
+        onTap: onForecast,
+      ),
+    ];
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        Widget group(List<Widget> cards, double minWidth) {
+          if (constraints.maxWidth < minWidth) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (index, card) in cards.indexed) ...[
+                  if (index > 0) const SizedBox(height: gap),
+                  card,
+                ],
+              ],
+            );
+          }
+          return IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (index, card) in cards.indexed) ...[
+                  if (index > 0) const SizedBox(width: gap),
+                  Expanded(child: card),
+                ],
+              ],
+            ),
+          );
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            group(entryCards, 610),
+            const SizedBox(height: gap),
+            group(reportCards, 690),
+          ],
+        );
+      },
     );
   }
 }
