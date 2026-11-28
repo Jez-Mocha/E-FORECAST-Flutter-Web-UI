@@ -38,6 +38,9 @@ class _HistoricalEntry {
 class _HistoricalConsumptionScreenState
     extends State<HistoricalConsumptionScreen> {
   final _formKey = GlobalKey<FormState>();
+  final _manualScroll = ScrollController();
+  final _reviewHeading = FocusNode(skipTraversal: true);
+  bool _manualReview = false;
   _Source? _source;
   late List<_HistoricalEntry> _entries = _createEntries(_currentMonth);
   Set<DateTime>? _savedMonths;
@@ -47,6 +50,13 @@ class _HistoricalConsumptionScreenState
   bool _loading = false;
   bool _saving = false;
   bool _validateEdits = false;
+
+  @override
+  void dispose() {
+    _manualScroll.dispose();
+    _reviewHeading.dispose();
+    super.dispose();
+  }
 
   int? get _id => widget.household.isSample ? null : widget.household.id;
 
@@ -68,6 +78,7 @@ class _HistoricalConsumptionScreenState
   void _select(_Source source) {
     setState(() {
       _source = source;
+      _manualReview = false;
       _entries = _createEntries(_currentMonth);
       _reviewing = false;
       _validateEdits = false;
@@ -185,11 +196,20 @@ class _HistoricalConsumptionScreenState
     });
   }
 
-  Future<void> _saveAll() async {
-    final id = _id;
-    if (id == null || _saving || _loading) return;
+  List<MonthlyConsumption>? _validatedRecords() {
     setState(() => _validateEdits = true);
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+    final form = _formKey.currentState;
+    if (form == null && !_manualReview) return null;
+    if (form != null && !form.validate()) return null;
+    if (_source == _Source.manual &&
+        _entries.any(
+          (entry) =>
+              _validateMonth(entry.month, entry) != null ||
+              MonthlyConsumption.validateKwh(entry.kwh) != null,
+        )) {
+      setState(() => _manualReview = false);
+      return null;
+    }
     final records = [
       for (final entry in _entries)
         MonthlyConsumption(
@@ -207,8 +227,30 @@ class _HistoricalConsumptionScreenState
       setState(
         () => _saveError = 'The latest six saved and entered billing months must be consecutive.',
       );
-      return;
+      return null;
     }
+    return records;
+  }
+
+  void _reviewManualEntries() {
+    if (_loading || _validatedRecords() == null) return;
+    setState(() {
+      _manualReview = true;
+      _saveError = null;
+    });
+    _scrollManualToStart();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _manualReview && _source == _Source.manual) {
+        _reviewHeading.requestFocus();
+      }
+    });
+  }
+
+  Future<void> _saveAll() async {
+    final id = _id;
+    if (id == null || _saving || _loading) return;
+    final records = _validatedRecords();
+    if (records == null) return;
     setState(() {
       _saving = true;
       _saveError = null;
@@ -240,7 +282,9 @@ class _HistoricalConsumptionScreenState
 
   void _back() {
     if (_saving) return;
-    if (_source == null) {
+    if (_manualReview && _source == _Source.manual) {
+      _editManualEntries();
+    } else if (_source == null) {
       Navigator.of(context).pop();
     } else {
       setState(() => _source = null);
@@ -282,6 +326,8 @@ class _HistoricalConsumptionScreenState
                         AppBackLink(
                           label: _source == null
                               ? widget.household.name
+                              : _source == _Source.manual && _manualReview
+                              ? 'Manual Input'
                               : 'Historical Options',
                           onPressed: _back,
                         ),
@@ -314,8 +360,10 @@ class _HistoricalConsumptionScreenState
                               enabled: !_saving,
                               onDraft: _reviewScan,
                             ),
-                          if (_source == _Source.manual || _reviewing) ...[
-                            if (_reviewing) const SizedBox(height: 16),
+                          if (_source == _Source.manual)
+                            _buildManualCard()
+                          else if (_reviewing) ...[
+                            const SizedBox(height: 16),
                             _buildEntryCard(),
                           ],
                         ],
@@ -400,6 +448,393 @@ class _HistoricalConsumptionScreenState
       ),
     ),
   );
+
+  String _readableMonth(DateTime month) =>
+      MaterialLocalizations.of(context).formatMonthYear(month);
+
+  DateTime _manualMonth(_HistoricalEntry entry) =>
+      MonthlyConsumption.parseMonth(entry.month)!;
+
+  Future<void> _chooseManualPeriod() async {
+    final chosen = await showDialog<DateTime>(
+      context: context,
+      builder: (_) => _BillingPeriodDialog(
+        initialMonth: _manualMonth(_entries.last),
+        latestMonth: _currentMonth,
+      ),
+    );
+    if (chosen == null || !mounted) return;
+
+    final retained = {for (final entry in _entries) entry.month: entry};
+    setState(() {
+      _entries = List.generate(_entries.length, (index) {
+        final month = _monthLabel(
+          DateTime(chosen.year, chosen.month - _entries.length + 1 + index),
+        );
+        return retained[month] ?? _HistoricalEntry(month);
+      });
+      _validateEdits = false;
+      _saveError = null;
+    });
+    _scrollManualToStart();
+  }
+
+  void _extendManualPeriod() {
+    if (_entries.length >= 120) return;
+    final first = _manualMonth(_entries.first);
+    final earlier = DateTime(first.year, first.month - 1);
+    setState(() {
+      _entries.insert(0, _HistoricalEntry(_monthLabel(earlier)));
+      _saveError = null;
+    });
+    _scrollManualToStart();
+  }
+
+  void _removeManualMonth() {
+    if (_entries.length <= 6) return;
+    setState(() {
+      _entries.removeAt(0);
+      _saveError = null;
+    });
+  }
+
+  void _editManualEntries() {
+    setState(() => _manualReview = false);
+    _scrollManualToStart();
+  }
+
+  void _scrollManualToStart() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _manualScroll.hasClients) _manualScroll.jumpTo(0);
+    });
+  }
+
+  Widget _buildManualCard() {
+    final period =
+        '${_readableMonth(_manualMonth(_entries.first))} – '
+        '${_readableMonth(_manualMonth(_entries.last))}';
+    final theme = Theme.of(context);
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_manualReview)
+          Focus(
+            focusNode: _reviewHeading,
+            child: Semantics(
+              header: true,
+              child: Text('Review Monthly Records', style: _title),
+            ),
+          )
+        else
+          Text('Manual Input', style: _title),
+        const SizedBox(height: 6),
+        if (_manualReview)
+          Text(
+            'Check the billing months and kWh before saving.',
+            style: _secondary,
+          )
+        else
+          Text(
+            'The latest six months in the combined history must be consecutive.',
+            style: _secondary,
+          ),
+        const SizedBox(height: 16),
+        Wrap(
+          spacing: 16,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Billing period', style: theme.textTheme.labelLarge),
+                const SizedBox(height: 2),
+                Text(period, style: _secondary),
+              ],
+            ),
+            if (!_manualReview)
+              OutlinedButton.icon(
+                onPressed: _saving ? null : _chooseManualPeriod,
+                icon: const Icon(Icons.calendar_month_outlined, size: 18),
+                label: const Text('Change period'),
+              ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        if (!_manualReview) _buildManualProgress(),
+        if (_loading) ...[
+          const SizedBox(height: 8),
+          const LinearProgressIndicator(
+            semanticsLabel: 'Checking saved billing months',
+          ),
+        ],
+        if (_historyError case final error?) ...[
+          const SizedBox(height: 8),
+          Text(error, style: _secondary),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(
+              onPressed: _saving ? null : _loadSavedMonths,
+              child: const Text('Retry History Check'),
+            ),
+          ),
+        ],
+        const SizedBox(height: 12),
+        _buildManualTable(),
+        const SizedBox(height: 12),
+        if (_saveError case final error?) ...[
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              error,
+              style: TextStyle(color: theme.colorScheme.error),
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
+        if (!_manualReview) ...[
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              OutlinedButton.icon(
+                onPressed: _saving || _entries.length >= 120
+                    ? null
+                    : _extendManualPeriod,
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('Add earlier month'),
+              ),
+              if (_entries.length > 6)
+                TextButton(
+                  onPressed: _saving ? null : _removeManualMonth,
+                  child: const Text('Remove earliest month'),
+                ),
+              Text('${_entries.length} of 120 months', style: _secondary),
+            ],
+          ),
+          const SizedBox(height: 8),
+        ],
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (_manualReview)
+                OutlinedButton(
+                  onPressed: _saving ? null : _editManualEntries,
+                  child: const Text('Edit entries'),
+                ),
+              FilledButton.icon(
+                onPressed: _saving || _loading
+                    ? null
+                    : (_manualReview ? _saveAll : _reviewManualEntries),
+                icon: Icon(
+                  _manualReview
+                      ? Icons.check_rounded
+                      : Icons.arrow_forward_rounded,
+                ),
+                label: Text(
+                  _saving
+                      ? 'Saving…'
+                      : (_manualReview ? 'Confirm and Save' : 'Review entries'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    return GlassCard(
+      blur: 0,
+      padding: const EdgeInsets.all(16),
+      child: Form(
+        key: _formKey,
+        autovalidateMode: _validateEdits
+            ? AutovalidateMode.onUserInteraction
+            : AutovalidateMode.disabled,
+        child: content,
+      ),
+    );
+  }
+
+  Widget _buildManualProgress() {
+    final complete = _entries
+        .where(
+          (entry) =>
+              !(_savedMonths?.contains(_manualMonth(entry)) ?? false) &&
+              MonthlyConsumption.validateKwh(entry.kwh) == null,
+        )
+        .length;
+    return Row(
+      children: [
+        Expanded(
+          child: LinearProgressIndicator(
+            value: complete / _entries.length,
+            color: LandingColors.primary,
+            minHeight: 6,
+            borderRadius: BorderRadius.circular(4),
+            semanticsLabel: 'Completed monthly records',
+          ),
+        ),
+        const SizedBox(width: 12),
+        Text('$complete of ${_entries.length} complete', style: _secondary),
+      ],
+    );
+  }
+
+  Widget _buildManualTable() => Container(
+    key: const ValueKey("manual-consumption-table"),
+    clipBehavior: Clip.antiAlias,
+    decoration: BoxDecoration(
+      border: Border.all(color: LandingColors.border),
+      borderRadius: BorderRadius.circular(LandingRadius.control),
+    ),
+    child: Column(
+      children: [
+        ColoredBox(
+          color: LandingColors.backgroundSoft,
+          child: _manualTableRow(
+            month: _columnTitle('Billing month'),
+            consumption: _columnTitle('Consumption (kWh)'),
+            status: _columnTitle('Status'),
+          ),
+        ),
+        Divider(height: 1, color: LandingColors.border),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 352),
+          child: Scrollbar(
+            controller: _manualScroll,
+            thumbVisibility: true,
+            child: SingleChildScrollView(
+              controller: _manualScroll,
+              primary: false,
+              child: FocusTraversalGroup(
+                policy: WidgetOrderTraversalPolicy(),
+                child: Column(
+                  children: [
+                    for (final (index, entry) in _entries.indexed) ...[
+                      if (index > 0)
+                        Divider(height: 1, color: LandingColors.border),
+                      _buildManualRow(entry),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _columnTitle(String label) => Semantics(
+    header: true,
+    child: Text(label, style: Theme.of(context).textTheme.labelLarge),
+  );
+
+  Widget _manualTableRow({
+    required Widget month,
+    required Widget consumption,
+    required Widget status,
+  }) => Padding(
+    padding: const EdgeInsetsDirectional.fromSTEB(12, 5, 16, 5),
+    child: Row(
+      children: [
+        Expanded(flex: 5, child: month),
+        const SizedBox(width: 8),
+        Expanded(flex: 4, child: consumption),
+        const SizedBox(width: 8),
+        SizedBox(
+          width: 48,
+          child: Align(alignment: AlignmentDirectional.center, child: status),
+        ),
+      ],
+    ),
+  );
+
+  Widget _buildManualRow(_HistoricalEntry entry) {
+    final month = _manualMonth(entry);
+    final label = _readableMonth(month);
+    final saved = _savedMonths?.contains(month) ?? false;
+    final invalid = MonthlyConsumption.validateKwh(entry.kwh) != null;
+    final hasError = saved || (_validateEdits && invalid);
+    final complete = !saved && !invalid;
+    final colors = Theme.of(context).colorScheme;
+    final status = saved
+        ? 'Already saved'
+        : (complete ? 'Complete' : (hasError ? 'Check value' : 'Pending'));
+    return KeyedSubtree(
+      key: ObjectKey(entry),
+      child: _manualTableRow(
+        month: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: Theme.of(context).textTheme.bodyMedium),
+            if (saved)
+              Text(
+                'This month is already saved',
+                style: TextStyle(
+                  color: colors.error,
+                  fontSize: AppText.caption,
+                ),
+              ),
+          ],
+        ),
+        consumption: _manualReview
+            ? Text(double.parse(entry.kwh.trim()).toStringAsFixed(2))
+            : Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 144),
+                  child: Semantics(
+                    label: 'Consumption in kWh for $label',
+                    child: TextFormField(
+                      key: ValueKey('manual-kwh-${entry.month}'),
+                      initialValue: entry.kwh,
+                      enabled: !_saving,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(
+                        hintText: 'kWh',
+                        isDense: true,
+                        contentPadding: EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 9,
+                        ),
+                        errorMaxLines: 4,
+                      ),
+                      onChanged: (value) => setState(() {
+                        entry.kwh = value;
+                        _saveError = null;
+                      }),
+                      validator: MonthlyConsumption.validateKwh,
+                    ),
+                  ),
+                ),
+              ),
+        status: Tooltip(
+          message: status,
+          child: Icon(
+            hasError
+                ? Icons.error_outline_rounded
+                : (complete
+                      ? Icons.check_circle_rounded
+                      : Icons.circle_outlined),
+            size: 18,
+            color: hasError
+                ? colors.error
+                : (complete
+                      ? LandingColors.secondary
+                      : LandingColors.textSecondary),
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _buildEntryCard() => GlassCard(
     blur: 0,
@@ -516,4 +951,89 @@ class _HistoricalConsumptionScreenState
       ],
     ),
   );
+}
+
+class _BillingPeriodDialog extends StatefulWidget {
+  const _BillingPeriodDialog({
+    required this.initialMonth,
+    required this.latestMonth,
+  });
+
+  final DateTime initialMonth;
+  final DateTime latestMonth;
+
+  @override
+  State<_BillingPeriodDialog> createState() => _BillingPeriodDialogState();
+}
+
+class _BillingPeriodDialogState extends State<_BillingPeriodDialog> {
+  late int _year = widget.initialMonth.year;
+  late int _month = widget.initialMonth.month;
+  int get _lastMonth =>
+      _year == widget.latestMonth.year ? widget.latestMonth.month : 12;
+
+  @override
+  Widget build(BuildContext context) {
+    final localizations = MaterialLocalizations.of(context);
+    return AlertDialog(
+      title: const Text('Choose billing period'),
+      scrollable: true,
+      content: SizedBox(
+        width: 300,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            DropdownButtonFormField<int>(
+              initialValue: _year,
+              isExpanded: true,
+              menuMaxHeight: 280,
+              decoration: const InputDecoration(labelText: 'Year'),
+              items: [
+                for (var year = widget.latestMonth.year; year >= 1900; year--)
+                  DropdownMenuItem(value: year, child: Text('$year')),
+              ],
+              onChanged: (value) {
+                if (value == null) return;
+                setState(() {
+                  _year = value;
+                  if (_month > _lastMonth) _month = _lastMonth;
+                });
+              },
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<int>(
+              key: ValueKey(_year),
+              initialValue: _month,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                labelText: 'Last billing month',
+              ),
+              items: [
+                for (var month = 1; month <= _lastMonth; month++)
+                  DropdownMenuItem(
+                    value: month,
+                    child: Text(
+                      localizations.formatMonthYear(DateTime(_year, month)),
+                    ),
+                  ),
+              ],
+              onChanged: (value) {
+                if (value != null) setState(() => _month = value);
+              },
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(DateTime(_year, _month)),
+          child: const Text('Apply period'),
+        ),
+      ],
+    );
+  }
 }

@@ -8,6 +8,7 @@ import 'package:e_forecast/theme/landing_colors.dart';
 import 'package:e_forecast/widgets/bill_upload_form.dart';
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -33,6 +34,32 @@ String iso(DateTime date) => date.toIso8601String().split('T').first;
 Finder field(String label) => find.byWidgetPredicate(
   (widget) => widget is TextField && widget.decoration?.labelText == label,
 );
+
+Finder manualField(int row) => find
+    .byWidgetPredicate((widget) {
+      final key = widget.key;
+      return widget is TextFormField &&
+          key is ValueKey<String> &&
+          key.value.startsWith('manual-kwh-');
+    })
+    .at(row - 1);
+
+Future<void> chooseManualPeriod(WidgetTester tester, DateTime ending) async {
+  await tapOption(tester, 'Change period');
+  final dropdowns = find.byType(DropdownButtonFormField<int>);
+  await tester.tap(dropdowns.first);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(ending.year.toString()).last);
+  await tester.pumpAndSettle();
+  final localizations = MaterialLocalizations.of(
+    tester.element(dropdowns.last),
+  );
+  await tester.tap(dropdowns.last);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(localizations.formatMonthYear(ending)).last);
+  await tester.pumpAndSettle();
+  await tapOption(tester, 'Apply period');
+}
 
 Future<Future<bool?>> openForm(
   WidgetTester tester, {
@@ -119,7 +146,8 @@ void main() {
         expect(find.byType(TextFormField), findsNothing);
         expect(historyReads, 0);
         await tapOption(tester, 'Manual Input');
-        expect(field('Billed kWh 6'), findsOneWidget);
+        expect(manualField(6), findsOneWidget);
+        expect(find.text('Consumption (kWh)'), findsOneWidget);
         expect(find.text('Choose Bill Image'), findsNothing);
         await tapOption(tester, 'Historical Options');
         await tapOption(tester, 'Upload Electricity Bill');
@@ -336,33 +364,75 @@ void main() {
       await http.runWithClient(() async {
         final result = await openForm(tester, historical: true);
         await tapOption(tester, 'Manual Input');
-        for (var row = 1; row <= 6; row++) {
-          final kwh = field('Billed kWh $row');
-          await tester.ensureVisible(kwh);
-          await tester.enterText(kwh, '${100.5 + row}');
-        }
-        final last = field('Billing Month 6');
-        await tester.enterText(last, monthText(-1));
-        await tapOption(tester, 'Confirm and Save', settle: false);
-        expect(find.text('This month appears twice'), findsNWidgets(2));
-        await tester.enterText(last, monthText(1));
-        await tapOption(tester, 'Confirm and Save', settle: false);
-        expect(find.text('Choose this month or earlier'), findsOneWidget);
-        await tester.enterText(last, monthText(-6));
-        await tapOption(tester, 'Confirm and Save', settle: false);
+        final localizations = MaterialLocalizations.of(
+          tester.element(manualField(1)),
+        );
+        final firstMonth = DateTime(now.year, now.month - 5);
+        expect(
+          find.text(localizations.formatMonthYear(firstMonth)),
+          findsOneWidget,
+        );
+        expect(find.text('0 of 6 complete'), findsOneWidget);
+        expect(find.text('6 of 120 months'), findsOneWidget);
+
+        await tester.enterText(manualField(1), '101.5');
+        await tester.pump();
+        expect(find.text('1 of 6 complete'), findsOneWidget);
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        final nextInput = find.descendant(
+          of: manualField(2),
+          matching: find.byType(EditableText),
+        );
+        expect(
+          tester.widget<EditableText>(nextInput).focusNode.hasFocus,
+          isTrue,
+        );
+
+        await tapOption(tester, 'Add earlier month');
+        expect(find.text('7 of 120 months'), findsOneWidget);
         expect(find.text('This month is already saved'), findsOneWidget);
-        await tester.enterText(last, monthText(0));
-        final third = field('Billing Month 3');
-        await tester.ensureVisible(third);
-        await tester.enterText(third, monthText(-8));
-        await tapOption(tester, 'Confirm and Save', settle: false);
+        await tapOption(tester, 'Remove earliest month');
+        final preserved = find.descendant(
+          of: manualField(1),
+          matching: find.byType(TextField),
+        );
+        expect(tester.widget<TextField>(preserved).controller!.text, '101.5');
+
+        final olderEnd = DateTime(now.year, now.month - 8);
+        await chooseManualPeriod(tester, olderEnd);
+        expect(
+          find.text(localizations.formatMonthYear(olderEnd)),
+          findsOneWidget,
+        );
+        for (var row = 1; row <= 6; row++) {
+          final input = manualField(row);
+          await tester.ensureVisible(input);
+          await tester.enterText(input, '100');
+        }
+        await tapOption(tester, 'Review entries');
         expect(
           find.textContaining('six saved and entered billing months'),
           findsOneWidget,
         );
         expect(batches, 0);
-        await tester.ensureVisible(third);
-        await tester.enterText(third, monthText(-3));
+
+        await chooseManualPeriod(tester, DateTime(now.year, now.month));
+        for (var row = 1; row <= 6; row++) {
+          final input = manualField(row);
+          await tester.ensureVisible(input);
+          await tester.enterText(input, '${100.5 + row}');
+        }
+        await tester.pump();
+        expect(find.text('6 of 6 complete'), findsOneWidget);
+        await tapOption(tester, 'Review entries');
+        expect(find.text('Review Monthly Records'), findsOneWidget);
+        expect(find.byType(TextFormField), findsNothing);
+        expect(batches, 0);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(manualField(6), findsOneWidget);
+        await tapOption(tester, 'Review entries');
         await tapOption(tester, 'Confirm and Save', settle: false);
         expect(batches, 1);
         expect(
@@ -411,21 +481,24 @@ void main() {
         await openForm(tester, historical: true);
         await tapOption(tester, 'Manual Input');
         for (var row = 1; row <= 6; row++) {
-          final input = field('Billed kWh $row');
+          final input = manualField(row);
           await tester.ensureVisible(input);
           await tester.enterText(input, '101');
         }
+        await tapOption(tester, 'Review entries');
         await tapOption(tester, 'Confirm and Save');
         expect(
           find.text('This month was saved by another request.'),
           findsOneWidget,
         );
         expect(reads, 2);
-        expect(
-          tester.widget<TextField>(field('Billed kWh 6')).controller!.text,
-          '101',
+        await tapOption(tester, 'Edit entries');
+        final input = find.descendant(
+          of: manualField(6),
+          matching: find.byType(TextField),
         );
-        await tapOption(tester, 'Confirm and Save');
+        expect(tester.widget<TextField>(input).controller!.text, '101');
+        await tapOption(tester, 'Review entries');
         expect(find.text('This month is already saved'), findsOneWidget);
         expect(writes, 1);
         ApiService.logout();

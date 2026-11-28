@@ -11,7 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 
-import 'record_consumption_test.dart' show field, iso, tapOption;
+import 'record_consumption_test.dart' show field, iso, manualField, tapOption;
 
 const _imagePath = String.fromEnvironment('LOCAL_OCR_BILL_PNG');
 
@@ -115,20 +115,17 @@ void main() {
           HistoricalConsumptionScreen(household: homes.manual),
         );
         await tester.pumpAndSettle();
-        await _submitLive(
-          tester,
-          find.text('Manual Input'),
-          field('Billed kWh 6'),
-        );
+        await _submitLive(tester, find.text('Manual Input'), manualField(6));
         await _waitFor(
           tester,
-          find.descendant(of: confirm, matching: find.text('Confirm and Save')),
+          find.descendant(of: confirm, matching: find.text('Review entries')),
         );
         for (var index = 1; index <= 6; index++) {
-          final input = field('Billed kWh $index');
+          final input = manualField(index);
           await tester.ensureVisible(input);
           await tester.enterText(input, '100.25');
         }
+        await tapOption(tester, 'Review entries');
         await _submitLive(tester, find.text('Confirm and Save'), success);
         await _closeSuccess(tester, manual);
 
