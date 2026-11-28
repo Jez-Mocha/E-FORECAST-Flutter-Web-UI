@@ -9,7 +9,7 @@ import '../theme/landing_colors.dart';
 class HouseholdCard extends StatelessWidget {
   final String name;
   final String address;
-  final int occupants;
+  final int? numberOfAppliances;
   final String provider;
   final VoidCallback? onView;
 
@@ -17,7 +17,7 @@ class HouseholdCard extends StatelessWidget {
     super.key,
     required this.name,
     required this.address,
-    required this.occupants,
+    required this.numberOfAppliances,
     required this.provider,
     this.onView,
   });
@@ -90,7 +90,11 @@ class HouseholdCard extends StatelessWidget {
             children: [
               _InfoPill(
                 icon: Icons.people_outline_rounded,
-                label: occupants == 1 ? '1 occupant' : '$occupants occupants',
+                label: switch (numberOfAppliances) {
+                  null => 'Appliances unknown',
+                  1 => '1 appliance',
+                  final count => '$count appliances',
+                },
               ),
               _InfoPill(icon: Icons.bolt_rounded, label: provider),
             ],
@@ -140,7 +144,7 @@ class _HouseholdIcon extends StatelessWidget {
   }
 }
 
-/// A small tinted label with an icon (used for occupants and provider).
+/// A small tinted label with an icon (used for appliances and provider).
 class _InfoPill extends StatelessWidget {
   final IconData icon;
   final String label;

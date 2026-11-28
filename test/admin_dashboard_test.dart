@@ -45,6 +45,65 @@ Future<void> tap(WidgetTester tester, Finder target) async {
 void main() {
   tearDown(ApiService.logout);
 
+  testWidgets('admin edits a billing day and reloads household details', (
+    tester,
+  ) async {
+    int? day;
+    var reads = 0;
+    var writes = 0;
+    final client = MockClient((request) async {
+      final path = request.url.path;
+      if (path == '/api/auth/login') return adminLogin();
+      expect(request.headers['authorization'], startsWith('Bearer '));
+      if (path == '/api/admin/households') {
+        reads++;
+        return jsonResponse({
+          'households': [
+            {
+              'household_id': 12,
+              'household_name': 'Test home',
+              'meter_number': 'TEST-METER',
+              'number_of_appliances': 8,
+              'electricity_provider': 'ANECO',
+              'billing_cycle_day': day,
+            },
+          ],
+        }, 200);
+      }
+      if (path == '/api/admin/households/12/billing-cycle') {
+        writes++;
+        expect(request.method, 'PUT');
+        expect(jsonDecode(request.body), {'billing_cycle_day': 26});
+        day = 26;
+        return jsonResponse({
+          'household_id': 12,
+          'billing_cycle_day': day,
+        }, 200);
+      }
+      return emptyCollection(path);
+    });
+
+    await http.runWithClient(() async {
+      await openDashboard(tester);
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('Household Monitoring'));
+      expect(find.text('TEST-METER'), findsOneWidget);
+      expect(find.text('ANECO'), findsOneWidget);
+      await tap(tester, find.text('Edit Billing Cycle'));
+      await tester.enterText(field('Billing Cycle Day'), '32');
+      await tap(tester, find.text('Save Billing Cycle'));
+      expect(find.text('Enter a whole number from 1 to 31'), findsOneWidget);
+      expect(writes, 0);
+      await tester.enterText(field('Billing Cycle Day'), '26');
+      await tap(tester, find.text('Save Billing Cycle'));
+      expect(writes, 1);
+      expect(reads, 2);
+      expect(find.text('26'), findsOneWidget);
+      ApiService.logout();
+      await tester.pumpWidget(const SizedBox());
+    }, () => client);
+  });
+
   testWidgets(
     'renders admin records, counts, and rate history from authenticated APIs',
     (tester) async {

@@ -66,7 +66,7 @@ class _ForecastBillScreenState extends State<ForecastBillScreen> {
     }
     final day = household.billingCycleDay;
     if (day == null || day < 1 || day > 31) {
-      return 'This household has no billing cycle day configured.';
+      return 'Ask an administrator to set the billing cycle day for meter-based bill estimates.';
     }
     if (household.provider.trim().isEmpty) {
       return 'This household has no electricity provider configured.';
@@ -132,7 +132,9 @@ class _ForecastBillScreenState extends State<ForecastBillScreen> {
         _isLoading = false;
         if (e.code == 'INSUFFICIENT_HISTORICAL_DATA' ||
             e.code == 'INVALID_MONTHLY_HISTORY') {
-          _historyMessage = e.message;
+          _historyMessage = e.code == 'INSUFFICIENT_HISTORICAL_DATA'
+              ? 'Not enough historical data for forecasting.'
+              : e.message;
         } else {
           _forecastRateMissing = _isMissingRate(e);
           _errorMessage = e.message;
@@ -408,7 +410,7 @@ class _ForecastBillScreenState extends State<ForecastBillScreen> {
         icon: Icons.insights_outlined,
         title: 'Monthly consumption history needed',
         message:
-            '$_historyMessage Use Direct kWh to enter billed monthly totals.',
+            '$_historyMessage Use Direct kWh to fill individual gaps or Historical Batch to add six or more billing months.',
         action: LandingPrimaryButton(
           label: 'Record Consumption',
           large: false,
@@ -440,7 +442,7 @@ class _ForecastBillScreenState extends State<ForecastBillScreen> {
         title: 'Ready to forecast',
         message:
             'Predict next-month use and its estimated bill from at least '
-            'six consecutive monthly Direct kWh entries.',
+            'six consecutive billed months from Direct kWh or Historical Batch.',
         action: LandingPrimaryButton(
           label: 'Generate Forecast',
           onPressed: _generate,

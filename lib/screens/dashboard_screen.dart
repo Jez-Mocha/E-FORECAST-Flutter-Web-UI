@@ -89,7 +89,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       MaterialPageRoute(
         builder: (_) => HouseholdDashboardScreen(
           household: household,
-          onBillingUpdated: (updated) {
+          onDetailsUpdated: (updated) {
             if (!mounted) return;
             final index = _households.indexWhere((h) => h.id == updated.id);
             if (index != -1) setState(() => _households[index] = updated);
@@ -546,7 +546,7 @@ class _HouseholdGrid extends StatelessWidget {
                 child: HouseholdCard(
                   name: h.name,
                   address: h.address,
-                  occupants: h.occupants,
+                  numberOfAppliances: h.numberOfAppliances,
                   provider: h.provider,
                   onView: () => onViewHousehold(h),
                 ),

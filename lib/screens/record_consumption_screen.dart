@@ -26,7 +26,14 @@ class RecordConsumptionScreen extends StatefulWidget {
       _RecordConsumptionScreenState();
 }
 
-enum _RecordMode { meter, direct }
+enum _RecordMode { meter, direct, historical }
+
+class _MonthlyDraft {
+  _MonthlyDraft(this.month);
+
+  String month;
+  String kwh = '';
+}
 
 class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
   final _formKey = GlobalKey<FormState>();
@@ -45,6 +52,22 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
   DateTime? _previousDate;
   _RecordMode _mode = _RecordMode.meter;
   bool get _isMeter => _mode == _RecordMode.meter;
+  bool get _isBatch => _mode == _RecordMode.historical;
+
+  List<_MonthlyDraft> _batch = [];
+  List<MonthlyConsumption>? _monthlyHistory;
+  bool _loadingMonths = false;
+  String? _monthlyHistoryError;
+
+  DateTime get _currentMonth {
+    final now = DateTime.now();
+    return DateTime(now.year, now.month);
+  }
+
+  Set<DateTime> get _savedMonths => {
+    for (final record in _monthlyHistory ?? <MonthlyConsumption>[])
+      record.month,
+  };
 
   // True while the reading is being sent (shows "Saving…").
   bool _isSaving = false;
@@ -66,6 +89,7 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
     _dateCtrl.text = _displayDate(_selectedDate);
     _billingMonth = DateTime(_selectedDate.year, _selectedDate.month);
     _monthCtrl.text = _displayMonth(_billingMonth);
+    _batch = _sixMonthsEnding(_currentMonth);
     _loadPreviousReading();
   }
 
@@ -185,6 +209,74 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
     });
   }
 
+  String _monthInput(DateTime month) =>
+      '${month.year.toString().padLeft(4, '0')}-${month.month.toString().padLeft(2, '0')}';
+
+  List<_MonthlyDraft> _sixMonthsEnding(DateTime end) => [
+    for (var offset = 0; offset < 6; offset++)
+      _MonthlyDraft(_monthInput(DateTime(end.year, end.month - offset))),
+  ];
+
+  Future<void> _loadMonthlyHistory() async {
+    final id = widget.household.id;
+    if (id == null || _loadingMonths) return;
+    setState(() {
+      _loadingMonths = true;
+      _monthlyHistoryError = null;
+    });
+    try {
+      final history = await ApiService.getMonthlyConsumptionHistory(id);
+      if (mounted) setState(() => _monthlyHistory = history);
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _monthlyHistoryError = error.message);
+    } finally {
+      if (mounted) setState(() => _loadingMonths = false);
+    }
+  }
+
+  Future<void> _fillSixMonths() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: DateTime.now(),
+      firstDate: DateTime(1900),
+      lastDate: _dateOnly(DateTime.now()),
+      helpText: 'Select a date in the last billing month',
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _batch = _sixMonthsEnding(picked);
+      _validateEdits = false;
+      _submitError = null;
+    });
+  }
+
+  void _addBatchMonth() {
+    final last = MonthlyConsumption.parseMonth(_batch.last.month);
+    final previous = last == null ? null : DateTime(last.year, last.month - 1);
+    setState(() {
+      _batch.add(
+        _MonthlyDraft(
+          previous == null || previous.year < 1 ? '' : _monthInput(previous),
+        ),
+      );
+      _submitError = null;
+    });
+  }
+
+  String? _validateBatchMonth(String? value, _MonthlyDraft row) {
+    final month = MonthlyConsumption.parseMonth(value ?? '');
+    if (month == null) return 'Use YYYY-MM';
+    if (month.isAfter(_currentMonth)) return 'Choose this month or earlier';
+    if (_savedMonths.contains(month)) return 'This month is already saved';
+    if (_batch.any(
+      (other) =>
+          other != row && MonthlyConsumption.parseMonth(other.month) == month,
+    )) {
+      return 'This month appears twice';
+    }
+    return null;
+  }
+
   /// When the previous reading changes, re-check the current reading (it must
   /// be higher), but only if the user has already typed something there.
   void _onPreviousChanged(String _) {
@@ -196,7 +288,11 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
   /// Checks the form, sends the reading to the backend and handles the result.
   Future<void> _submit() async {
     // Stops double taps and a second Enter key press while saving.
-    if (_isSaving || (_isMeter && _meterHistoryPending)) return;
+    if (_isSaving ||
+        (_isMeter && _meterHistoryPending) ||
+        (_isBatch && _loadingMonths)) {
+      return;
+    }
     if (!_validateEdits) setState(() => _validateEdits = true);
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
@@ -211,14 +307,45 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
       return;
     }
 
+    final batch = _isBatch
+        ? [
+            for (final row in _batch)
+              MonthlyConsumption(
+                month: MonthlyConsumption.parseMonth(row.month)!,
+                kwh: double.parse(row.kwh.trim()),
+              ),
+          ]
+        : null;
+    if (batch != null &&
+        _monthlyHistory != null &&
+        _monthlyHistoryError == null &&
+        !MonthlyConsumption.hasConsecutiveRecentMonths({
+          ..._savedMonths,
+          for (final record in batch) record.month,
+        }, currentMonth: _currentMonth)) {
+      setState(
+        () => _submitError =
+            'The latest six saved and entered billing months must be consecutive. '
+            'Use Direct kWh to fill individual gaps.',
+      );
+      return;
+    }
+
     setState(() {
       _isSaving = true;
       _submitError = null;
     });
 
     try {
-      final double? kwh;
-      if (_isMeter) {
+      double? kwh;
+      var message = 'Consumption recorded successfully.';
+      if (batch != null) {
+        final count = await ApiService.recordMonthlyConsumptionBatch(
+          householdId: householdId,
+          records: batch,
+        );
+        message = '$count billing months recorded successfully.';
+      } else if (_isMeter) {
         final result = await ApiService.recordConsumption(
           householdId: householdId,
           consumptionDate: _selectedDate,
@@ -243,11 +370,7 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
 
       // Confirm the save with the shared centered popup, then go back.
       // The form stays disabled while the popup is open.
-      await showSuccessPopup(
-        context,
-        message: 'Consumption recorded successfully.',
-        kwh: kwh,
-      );
+      await showSuccessPopup(context, message: message, kwh: kwh);
 
       if (!mounted) return;
 
@@ -261,6 +384,12 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
         _isSaving = false;
         _submitError = e.message;
       });
+      if (_isBatch &&
+          (e.code == 'DUPLICATE_MONTHLY_CONSUMPTION' ||
+              e.code == 'NON_CONSECUTIVE_MONTHLY_HISTORY' ||
+              e.statusCode == null)) {
+        await _loadMonthlyHistory();
+      }
       if (_isMeter &&
           (e.code == 'METER_SEQUENCE_MISMATCH' ||
               e.code == 'DUPLICATE_CONSUMPTION_RECORD' ||
@@ -277,7 +406,9 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
   }
 
   /// Leaves the screen without saving.
-  void _cancel() => Navigator.of(context).pop();
+  void _cancel() {
+    if (!_isSaving) Navigator.of(context).pop();
+  }
 
   // ── Build ─────────────────────────────────────────────────────────────────
 
@@ -388,18 +519,31 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
               child: IgnorePointer(
                 ignoring: _isSaving,
                 child: AppPillTabs(
-                  labels: const ['Meter Reading', 'Direct kWh'],
+                  labels: const [
+                    'Meter Reading',
+                    'Direct kWh',
+                    'Historical Batch',
+                  ],
                   selected: _mode.index,
-                  onChanged: (index) => setState(() {
-                    _mode = _RecordMode.values[index];
-                    _validateEdits = false;
-                    _submitError = null;
-                  }),
+                  onChanged: (index) {
+                    if (_isSaving || index == _mode.index) return;
+                    setState(() {
+                      _mode = _RecordMode.values[index];
+                      _validateEdits = false;
+                      _submitError = null;
+                    });
+                    if (_isBatch) _loadMonthlyHistory();
+                  },
                 ),
               ),
             ),
             const SizedBox(height: 22),
-            if (_isMeter) ..._meterFields() else ..._directFields(),
+            if (_isMeter)
+              ..._meterFields()
+            else if (_isBatch)
+              ..._batchFields()
+            else
+              ..._directFields(),
             if (_submitError != null) ...[
               const SizedBox(height: 16),
               _ErrorBanner(message: _submitError!),
@@ -418,7 +562,10 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
                 ),
                 const SizedBox(width: 12),
                 ElevatedButton.icon(
-                  onPressed: _isSaving || (_isMeter && _meterHistoryPending)
+                  onPressed:
+                      _isSaving ||
+                          (_isMeter && _meterHistoryPending) ||
+                          (_isBatch && _loadingMonths)
                       ? null
                       : _submit,
                   style: ElevatedButton.styleFrom(
@@ -530,6 +677,98 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
     ),
     const SizedBox(height: 22),
     _buildUsagePreview(),
+  ];
+
+  List<Widget> _batchFields() => [
+    const _StepHeader(
+      number: 1,
+      title: 'Historical billing months',
+      subtitle:
+          'Enter billed kWh for 6–120 months. The latest six months in '
+          'your combined history must be consecutive.',
+    ),
+    const SizedBox(height: 12),
+    Align(
+      alignment: Alignment.centerLeft,
+      child: OutlinedButton(
+        onPressed: _isSaving || _batch.any((row) => row.kwh.trim().isNotEmpty)
+            ? null
+            : _fillSixMonths,
+        child: const Text('Fill Six Months Ending…'),
+      ),
+    ),
+    if (_loadingMonths)
+      const LinearProgressIndicator(
+        semanticsLabel: 'Checking saved billing months',
+      ),
+    if (_monthlyHistoryError case final error?) ...[
+      const SizedBox(height: 8),
+      Text(error),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton(
+          onPressed: _isSaving ? null : _loadMonthlyHistory,
+          child: const Text('Retry month check'),
+        ),
+      ),
+    ],
+    for (final (index, row) in _batch.indexed)
+      Padding(
+        key: ObjectKey(row),
+        padding: const EdgeInsets.only(top: 12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: TextFormField(
+                initialValue: row.month,
+                enabled: !_isSaving,
+                decoration: InputDecoration(
+                  labelText: 'Billing Month ${index + 1}',
+                  hintText: 'YYYY-MM',
+                ),
+                onChanged: (value) => row.month = value,
+                validator: (value) => _validateBatchMonth(value, row),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: TextFormField(
+                initialValue: row.kwh,
+                enabled: !_isSaving,
+                decoration: InputDecoration(
+                  labelText: 'Billed kWh ${index + 1}',
+                ),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                onChanged: (value) => setState(() => row.kwh = value),
+                validator: _validateDirectKwh,
+              ),
+            ),
+            if (_batch.length > 6)
+              IconButton(
+                tooltip: 'Remove month ${index + 1}',
+                onPressed: _isSaving
+                    ? null
+                    : () => setState(() {
+                        _batch.remove(row);
+                        _submitError = null;
+                      }),
+                icon: const Icon(Icons.remove_circle_outline),
+              ),
+          ],
+        ),
+      ),
+    const SizedBox(height: 12),
+    Align(
+      alignment: Alignment.centerLeft,
+      child: OutlinedButton.icon(
+        onPressed: _isSaving || _batch.length >= 120 ? null : _addBatchMonth,
+        icon: const Icon(Icons.add),
+        label: Text('Add Month (${_batch.length}/120)'),
+      ),
+    ),
   ];
 
   List<Widget> _directFields() => [
@@ -829,7 +1068,7 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
                 ),
               ] else ...const [
                 _Tip(text: 'Use the billed kWh total for the selected month.'),
-                _Tip(text: 'Only one Direct kWh entry can be saved per month.'),
+                _Tip(text: 'Only one billed total can be saved per month.'),
               ],
               const _Tip(text: 'You can use up to 2 decimal places.'),
             ],

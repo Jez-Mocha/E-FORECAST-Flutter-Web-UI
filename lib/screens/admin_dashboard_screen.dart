@@ -12,6 +12,7 @@ import '../theme/landing_colors.dart';
 import '../widgets/admin_rate_form.dart';
 import '../widgets/app_components.dart';
 import '../widgets/app_top_bar.dart';
+import '../widgets/app_message.dart';
 import 'home_screen.dart';
 
 typedef _Row = Map<String, dynamic>;
@@ -62,6 +63,25 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     if (mounted && (error.statusCode == 401 || error.statusCode == 403)) {
       setState(() => _accessDenied = true);
     }
+  }
+
+  Future<void> _editBillingCycle(_Row row) async {
+    if (!_canAccess || row['household_id'] is! int) return;
+    final saved = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _BillingCycleDialog(
+        id: row['household_id'] as int,
+        name: _text(row['household_name']),
+        day: row['billing_cycle_day'] as int?,
+        onAccessError: _handleAccessError,
+      ),
+    );
+    if (!mounted || saved != true || !_canAccess) return;
+    setState(() {
+      _households = _load(ApiService.getAdminHouseholds);
+    });
+    showTemporaryMessage(context, 'Billing cycle saved.');
   }
 
   void _reloadRates() {
@@ -256,6 +276,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           columns: const [
             'Household ID',
             'Household',
+            'Meter Number',
+            'Appliance Count',
+            'Provider',
+            'Billing Cycle Day',
             'Address',
             'Owner',
             'Email',
@@ -265,12 +289,22 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           row: (data) => [
             _text(data['household_id']),
             _text(data['household_name']),
+            _text(data['meter_number']),
+            data['number_of_appliances']?.toString() ?? 'Unknown',
+            _text(data['electricity_provider']),
+            _text(data['billing_cycle_day']),
             _text(data['address']),
             _text(data['owner']),
             _text(data['email']),
             _text(data['consumption_records']),
             _number(data['total_kwh']),
           ],
+          action: (data) => TextButton(
+            onPressed: _canAccess && data['household_id'] is int
+                ? () => _editBillingCycle(data)
+                : null,
+            child: const Text('Edit Billing Cycle'),
+          ),
         ),
       ),
       _section(
@@ -418,6 +452,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     required VoidCallback retry,
     required List<String> columns,
     required List<String> Function(T) row,
+    Widget Function(T)? action,
   }) {
     return FutureBuilder<_Collection<T>>(
       future: future,
@@ -439,7 +474,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         }
         final items = data?.items;
         if (items == null || items.isEmpty) return _status(empty);
-        return _AdminTable(columns: columns, rows: items.map(row).toList());
+        return _AdminTable(
+          columns: columns,
+          rows: items.map(row).toList(),
+          actions: action == null ? null : items.map(action).toList(),
+        );
       },
     );
   }
@@ -467,11 +506,120 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   );
 }
 
+class _BillingCycleDialog extends StatefulWidget {
+  const _BillingCycleDialog({
+    required this.id,
+    required this.name,
+    required this.day,
+    required this.onAccessError,
+  });
+
+  final int id;
+  final String name;
+  final int? day;
+  final ValueChanged<ApiException> onAccessError;
+
+  @override
+  State<_BillingCycleDialog> createState() => _BillingCycleDialogState();
+}
+
+class _BillingCycleDialogState extends State<_BillingCycleDialog> {
+  final _form = GlobalKey<FormState>();
+  late int? _day = widget.day;
+  bool _saving = false;
+  String? _error;
+
+  Future<void> _save() async {
+    if (_saving || !_form.currentState!.validate()) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await ApiService.updateAdminBillingCycle(
+        householdId: widget.id,
+        billingCycleDay: _day!,
+      );
+      if (mounted) Navigator.of(context).pop(true);
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      if (error.statusCode == 401 || error.statusCode == 403) {
+        Navigator.of(context).pop();
+        widget.onAccessError(error);
+        return;
+      }
+      setState(() {
+        _saving = false;
+        _error = error.message;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_saving,
+    child: AlertDialog(
+      title: const Text('Edit Billing Cycle'),
+      content: Form(
+        key: _form,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(widget.name),
+            const SizedBox(height: AppSpacing.md),
+            TextFormField(
+              initialValue: widget.day?.toString(),
+              enabled: !_saving,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Billing Cycle Day',
+                helperText: 'Day of the month (1–31)',
+              ),
+              onChanged: (text) => _day = int.tryParse(text.trim(), radix: 10),
+              validator: (text) {
+                final day = _day;
+                if (day == null || day < 1 || day > 31) {
+                  return 'Enter a whole number from 1 to 31';
+                }
+                return null;
+              },
+              onFieldSubmitted: (_) => _save(),
+            ),
+            if (_error case final error?) ...[
+              const SizedBox(height: AppSpacing.md),
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  error,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _saving ? null : _save,
+          child: Text(_saving ? 'Saving…' : 'Save Billing Cycle'),
+        ),
+      ],
+    ),
+  );
+}
+
 class _AdminTable extends StatefulWidget {
-  const _AdminTable({required this.columns, required this.rows});
+  const _AdminTable({required this.columns, required this.rows, this.actions});
 
   final List<String> columns;
   final List<List<String>> rows;
+  final List<Widget>? actions;
 
   @override
   State<_AdminTable> createState() => _AdminTableState();
@@ -503,13 +651,19 @@ class _AdminTableState extends State<_AdminTable> {
                 LandingColors.backgroundSoft,
               ),
               columnSpacing: AppSpacing.xl,
-              columns: widget.columns
-                  .map((title) => DataColumn(label: Text(title)))
-                  .toList(),
+              columns: [
+                if (widget.actions != null)
+                  const DataColumn(label: Text('Actions')),
+                ...widget.columns.map(
+                  (title) => DataColumn(label: Text(title)),
+                ),
+              ],
               rows: [
-                for (final row in widget.rows)
+                for (final (index, row) in widget.rows.indexed)
                   DataRow(
                     cells: [
+                      if (widget.actions case final actions?)
+                        DataCell(actions[index]),
                       for (final value in row)
                         DataCell(
                           ConstrainedBox(

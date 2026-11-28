@@ -23,12 +23,12 @@ import 'usage_monitoring_screen.dart';
 /// History, Usage Monitoring and Forecast & Bill open their own screens.
 class HouseholdDashboardScreen extends StatefulWidget {
   final Household household;
-  final ValueChanged<Household>? onBillingUpdated;
+  final ValueChanged<Household>? onDetailsUpdated;
 
   const HouseholdDashboardScreen({
     super.key,
     required this.household,
-    this.onBillingUpdated,
+    this.onDetailsUpdated,
   });
 
   @override
@@ -39,16 +39,43 @@ class HouseholdDashboardScreen extends StatefulWidget {
 class _HouseholdDashboardScreenState extends State<HouseholdDashboardScreen> {
   late Household household = widget.household;
 
-  Future<void> _editBilling() async {
+  Future<void> _editDetails() async {
     final updated = await Navigator.of(context).push<Household>(
       MaterialPageRoute(
-        builder: (_) => AddHouseholdScreen(editBillingFor: household),
+        builder: (_) => AddHouseholdScreen(editDetailsFor: household),
       ),
     );
     if (!mounted || updated == null) return;
     setState(() => household = updated);
-    widget.onBillingUpdated?.call(updated);
-    showTemporaryMessage(context, 'Billing settings saved.');
+    widget.onDetailsUpdated?.call(updated);
+    showTemporaryMessage(context, 'Household details saved.');
+  }
+
+  bool _refreshing = false;
+
+  Future<void> _refreshDetails() async {
+    setState(() => _refreshing = true);
+    try {
+      final rows = await ApiService.getHouseholds();
+      final updated = rows
+          .map(Household.fromJson)
+          .where((item) => item.id == household.id)
+          .firstOrNull;
+      if (!mounted) return;
+      if (updated == null) {
+        showTemporaryMessage(
+          context,
+          'Household details are no longer available.',
+        );
+        return;
+      }
+      setState(() => household = updated);
+      widget.onDetailsUpdated?.call(updated);
+    } on ApiException catch (error) {
+      if (mounted) showTemporaryMessage(context, error.message);
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
   }
 
   void _openRecordConsumption(BuildContext context) {
@@ -117,9 +144,21 @@ class _HouseholdDashboardScreenState extends State<HouseholdDashboardScreen> {
                         ],
                         if (household.id != null && !household.isSample) ...[
                           const SizedBox(height: 12),
-                          LandingSecondaryButton(
-                            label: 'Edit Billing Settings',
-                            onPressed: _editBilling,
+                          Wrap(
+                            spacing: 12,
+                            runSpacing: 8,
+                            children: [
+                              LandingSecondaryButton(
+                                label: 'Edit Household Details',
+                                onPressed: _refreshing ? null : _editDetails,
+                              ),
+                              LandingSecondaryButton(
+                                label: _refreshing
+                                    ? 'Refreshing…'
+                                    : 'Refresh Details',
+                                onPressed: _refreshing ? null : _refreshDetails,
+                              ),
+                            ],
                           ),
                         ],
                         const SizedBox(height: 32),
@@ -174,11 +213,11 @@ String? _noteFor(Household h) {
   if (h.isSample) {
     return 'This is a sample household. Its values are placeholders.';
   }
-  if (h.provider.trim().isEmpty || h.billingCycleDay == null) {
-    return 'Add your provider and billing cycle day to see bill estimates.';
+  if (h.billingCycleDay == null) {
+    return 'Ask an administrator to set your billing cycle day for meter-based bill estimates.';
   }
-  if (h.occupants <= 0) {
-    return 'Some household details are not available for this household.';
+  if (h.provider.trim().isEmpty) {
+    return 'Add your electricity provider to see bill estimates.';
   }
   return null;
 }
@@ -193,7 +232,7 @@ class _HouseholdHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final meter = household.meterNumber?.trim();
-    final occupants = household.occupants;
+    final appliances = household.numberOfAppliances;
     final billingDay = household.billingCycleDay;
 
     return GlassCard(
@@ -281,9 +320,10 @@ class _HouseholdHeader extends StatelessWidget {
               Expanded(
                 child: _DetailTile(
                   icon: Icons.people_outline_rounded,
-                  label: 'Occupants',
-                  value: occupants <= 0 ? null : '$occupants',
-                  unit: occupants == 1 ? 'occupant' : 'occupants',
+                  label: 'Appliances',
+                  value: appliances?.toString(),
+                  unit: appliances == 1 ? 'appliance' : 'appliances',
+                  missingLabel: 'Unknown',
                 ),
               ),
               const SizedBox(width: 14),

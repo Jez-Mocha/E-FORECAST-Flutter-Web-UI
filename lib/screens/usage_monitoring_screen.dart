@@ -19,6 +19,8 @@ import '../theme/landing_colors.dart';
 import '../widgets/app_back_link.dart';
 import '../widgets/app_message.dart';
 import '../widgets/app_top_bar.dart';
+import '../widgets/app_components.dart' show AppPillTabs;
+import '../widgets/monthly_usage_panel.dart';
 
 /// The time periods the user can look at.
 enum _UsagePeriod {
@@ -70,6 +72,9 @@ class _UsageMonitoringScreenState extends State<UsageMonitoringScreen> {
   // Counts the loads. If the user changes the period while an older load is
   // still running, the older result is ignored when it arrives.
   int _requestId = 0;
+
+  bool _showMonthly = false;
+  int _monthlyRevision = 0;
 
   @override
   void initState() {
@@ -175,6 +180,11 @@ class _UsageMonitoringScreenState extends State<UsageMonitoringScreen> {
 
   /// Refresh button: loads the data again and tells the user when done.
   Future<void> _refresh() async {
+    if (_showMonthly) {
+      setState(() => _monthlyRevision++);
+      return;
+    }
+
     await _reload();
 
     if (!mounted) return;
@@ -232,10 +242,21 @@ class _UsageMonitoringScreenState extends State<UsageMonitoringScreen> {
                         _buildHeader(),
                         if (widget.household.id != null) ...[
                           const SizedBox(height: AppSpacing.lg),
-                          _buildPeriodSelector(),
+                          _sourceTabs(),
+                          if (!_showMonthly) ...[
+                            const SizedBox(height: AppSpacing.lg),
+                            _buildPeriodSelector(),
+                          ],
                         ],
                         const SizedBox(height: AppSpacing.xl),
-                        _buildBody(),
+                        if (_showMonthly)
+                          MonthlyUsagePanel(
+                            key: ValueKey(_monthlyRevision),
+                            householdId: widget.household.id!,
+                            showSummary: true,
+                          )
+                        else
+                          _buildBody(),
                       ],
                     ),
                   ),
@@ -247,6 +268,12 @@ class _UsageMonitoringScreenState extends State<UsageMonitoringScreen> {
       ),
     );
   }
+
+  Widget _sourceTabs() => AppPillTabs(
+    labels: const ['Meter Readings', 'Billed Monthly Usage'],
+    selected: _showMonthly ? 1 : 0,
+    onChanged: (index) => setState(() => _showMonthly = index == 1),
+  );
 
   /// Title, short description and the Refresh button.
   Widget _buildHeader() {
@@ -285,8 +312,8 @@ class _UsageMonitoringScreenState extends State<UsageMonitoringScreen> {
         if (hasServerId) ...[
           const SizedBox(width: AppSpacing.lg),
           LandingSecondaryButton(
-            label: _isLoading ? 'Loading…' : 'Refresh',
-            onPressed: _isLoading ? () {} : _refresh,
+            label: !_showMonthly && _isLoading ? 'Loading…' : 'Refresh',
+            onPressed: !_showMonthly && _isLoading ? null : _refresh,
           ),
         ],
       ],

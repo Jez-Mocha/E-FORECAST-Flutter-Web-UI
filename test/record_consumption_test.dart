@@ -16,7 +16,7 @@ const household = Household(
   name: 'Test home',
   street: 'Test street',
   city: 'Test city',
-  occupants: 2,
+  numberOfAppliances: 2,
   provider: 'ANECO',
   ratePerKwh: null,
   billingCycleDay: 25,
@@ -65,6 +65,89 @@ Future<void> confirmSuccess(WidgetTester tester, Future<bool?> result) async {
 
 void main() {
   tearDown(ApiService.logout);
+
+  testWidgets(
+    'validates batch months and saves six consecutive billed records',
+    (tester) async {
+      final now = DateTime.now();
+      String month(int offset) => iso(DateTime(now.year, now.month + offset));
+      String monthText(int offset) => month(offset).substring(0, 7);
+      var batches = 0;
+      final client = MockClient((request) async {
+        switch (request.url.path) {
+          case '/api/auth/login':
+            return jsonResponse({'token': testToken(role), 'role': role}, 200);
+          case '/api/consumption/latest-meter':
+            return jsonResponse({'has_previous_record': false}, 200);
+          case '/api/monthly-consumption/history':
+            expect(request.url.queryParameters['household_id'], '7');
+            return jsonResponse({
+              'records': [
+                {'billing_month': monthText(-6), 'consumption_kwh': 88},
+              ],
+            }, 200);
+          case '/api/monthly-consumption/batch':
+            batches++;
+            expect(jsonDecode(request.body), {
+              'household_id': 7,
+              'records': [
+                for (var index = 0; index < 6; index++)
+                  {
+                    'billing_month': month(-index),
+                    'consumption_kwh': 101.5 + index,
+                  },
+              ],
+            });
+            return jsonResponse({'total_records': 6}, 201);
+          default:
+            fail('Unexpected request ${request.url}');
+        }
+      });
+
+      await http.runWithClient(() async {
+        final result = await openForm(tester);
+        await tester.tap(find.text('Historical Batch'));
+        await tester.pumpAndSettle();
+        for (var row = 1; row <= 6; row++) {
+          final kwh = field('Billed kWh $row');
+          await tester.ensureVisible(kwh);
+          await tester.enterText(kwh, '${100.5 + row}');
+        }
+        final last = field('Billing Month 6');
+        await tester.enterText(last, monthText(0));
+        await submit(tester);
+        expect(find.text('This month appears twice'), findsNWidgets(2));
+        await tester.enterText(last, monthText(1));
+        await submit(tester);
+        expect(find.text('Choose this month or earlier'), findsOneWidget);
+        await tester.enterText(last, monthText(-6));
+        await submit(tester);
+        expect(find.text('This month is already saved'), findsOneWidget);
+        await tester.enterText(last, monthText(-5));
+        final third = field('Billing Month 3');
+        await tester.ensureVisible(third);
+        await tester.enterText(third, monthText(-8));
+        await submit(tester);
+        expect(
+          find.textContaining('six saved and entered billing months'),
+          findsOneWidget,
+        );
+        expect(batches, 0);
+        await tester.ensureVisible(third);
+        await tester.enterText(third, monthText(-2));
+        await submit(tester);
+        expect(batches, 1);
+        expect(
+          find.text('6 billing months recorded successfully.'),
+          findsOneWidget,
+        );
+        await tester.pump(const Duration(seconds: 3));
+        await tester.pumpAndSettle();
+        expect(await result, isTrue);
+        ApiService.logout();
+      }, () => client);
+    },
+  );
 
   testWidgets('uses actual meter baseline and sends both dates', (
     tester,

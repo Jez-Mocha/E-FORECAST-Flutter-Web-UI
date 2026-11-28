@@ -37,9 +37,31 @@ class MonthlyConsumption {
   final DateTime month;
   final double kwh;
 
+  static DateTime? parseMonth(String value) {
+    final match = RegExp(r'^(\d{4})-(0[1-9]|1[0-2])$').firstMatch(value.trim());
+    if (match == null) return null;
+    final year = int.parse(match[1]!);
+    return year == 0 ? null : DateTime(year, int.parse(match[2]!));
+  }
+
+  static bool hasConsecutiveRecentMonths(
+    Iterable<DateTime> months, {
+    required DateTime currentMonth,
+  }) {
+    final sorted = months.toList()..sort((a, b) => b.compareTo(a));
+    if (sorted.length < 6 || sorted.first.isAfter(currentMonth)) return false;
+    final latest = sorted.first;
+    return List.generate(
+      5,
+      (i) => DateTime(latest.year, latest.month - i - 1),
+    ).indexed.every((entry) => sorted[entry.$1 + 1] == entry.$2);
+  }
+
   factory MonthlyConsumption.fromJson(Map<String, dynamic> json) =>
       MonthlyConsumption(
-        month: DateTime.parse('${json['billing_month']}-01'),
+        month:
+            parseMonth(json['billing_month'] as String) ??
+            (throw const FormatException('Invalid billing month')),
         kwh: (json['consumption_kwh'] as num).toDouble(),
       );
 }
