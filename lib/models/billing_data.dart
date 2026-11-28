@@ -37,6 +37,15 @@ class MonthlyConsumption {
   final DateTime month;
   final double kwh;
 
+  static String? validateKwh(String? value) {
+    final kwh = double.tryParse(value?.trim() ?? '');
+    if (kwh == null || !kwh.isFinite || kwh < 0.01) {
+      return 'Enter a consumption total of at least 0.01 kWh';
+    }
+    if (kwh > 99_999_999.99) return 'Consumption exceeds the supported range';
+    return null;
+  }
+
   static DateTime? parseMonth(String value) {
     final match = RegExp(r'^(\d{4})-(0[1-9]|1[0-2])$').firstMatch(value.trim());
     if (match == null) return null;
@@ -64,4 +73,23 @@ class MonthlyConsumption {
             (throw const FormatException('Invalid billing month')),
         kwh: (json['consumption_kwh'] as num).toDouble(),
       );
+}
+
+/// An OCR draft. Every field requires review before saving consumption.
+class BillOcrDraft {
+  const BillOcrDraft({
+    this.billingMonth,
+    this.consumptionKwh,
+    this.totalBillAmount,
+  });
+
+  final String? billingMonth;
+  final double? consumptionKwh;
+  final double? totalBillAmount;
+
+  factory BillOcrDraft.fromJson(Map<String, dynamic> json) => BillOcrDraft(
+    billingMonth: json['billing_month'] as String?,
+    consumptionKwh: (json['consumption_kwh'] as num?)?.toDouble(),
+    totalBillAmount: (json['total_bill_amount'] as num?)?.toDouble(),
+  );
 }

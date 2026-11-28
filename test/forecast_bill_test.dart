@@ -184,7 +184,7 @@ void main() {
         await tester.tap(find.text('Generate Forecast'));
         await tester.pumpAndSettle();
         expect(find.text('Monthly consumption history needed'), findsOneWidget);
-        expect(find.textContaining('Use Direct kWh'), findsOneWidget);
+        expect(find.textContaining('Use Single Month'), findsOneWidget);
         ApiService.logout();
       }, () => client);
     },

@@ -11,22 +11,37 @@ import '../widgets/app_back_link.dart';
 import '../widgets/app_components.dart';
 import '../widgets/app_message.dart';
 import '../widgets/app_top_bar.dart';
+import '../widgets/bill_upload_form.dart';
 
 /// Record Consumption.
-/// Sends meter readings or the billed kWh for a month to the backend.
+/// Starts with an upload or manual entry choice and saves only the selected form.
 /// The backend calculates kWh for meter readings using the saved baseline.
 /// On success the screen closes and returns `true`.
 class RecordConsumptionScreen extends StatefulWidget {
   final Household household;
+  final BillImagePicker? pickBillImage;
 
-  const RecordConsumptionScreen({super.key, required this.household});
+  const RecordConsumptionScreen({
+    super.key,
+    required this.household,
+    this.pickBillImage,
+  });
 
   @override
   State<RecordConsumptionScreen> createState() =>
       _RecordConsumptionScreenState();
 }
 
-enum _RecordMode { meter, direct, historical }
+enum _RecordSource { upload, manual }
+
+enum _RecordMode { meter, singleMonth, historical }
+
+typedef _RecordingOption = ({
+  String label,
+  String description,
+  IconData icon,
+  VoidCallback onPressed,
+});
 
 class _MonthlyDraft {
   _MonthlyDraft(this.month);
@@ -50,7 +65,10 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
   late DateTime _selectedDate;
   late DateTime _billingMonth;
   DateTime? _previousDate;
-  _RecordMode _mode = _RecordMode.meter;
+  _RecordSource? _source;
+  _RecordMode? _mode;
+  bool _uploadSaving = false;
+  bool get _saving => _isSaving || _uploadSaving;
   bool get _isMeter => _mode == _RecordMode.meter;
   bool get _isBatch => _mode == _RecordMode.historical;
 
@@ -74,7 +92,7 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
   bool _validateEdits = false;
 
   // True while the last saved reading is being loaded.
-  bool _isLoadingPrevious = true;
+  bool _isLoadingPrevious = false;
 
   MeterReading? _lastReading;
   String? _historyError;
@@ -90,7 +108,6 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
     _billingMonth = DateTime(_selectedDate.year, _selectedDate.month);
     _monthCtrl.text = _displayMonth(_billingMonth);
     _batch = _sixMonthsEnding(_currentMonth);
-    _loadPreviousReading();
   }
 
   @override
@@ -108,6 +125,7 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
 
   /// Loads the baseline before allowing submission in Meter Reading mode.
   Future<void> _loadPreviousReading() async {
+    if (_isLoadingPrevious) return;
     final householdId = widget.household.id;
 
     // A household without a server ID has no saved readings to look up.
@@ -326,7 +344,7 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
       setState(
         () => _submitError =
             'The latest six saved and entered billing months must be consecutive. '
-            'Use Direct kWh to fill individual gaps.',
+            'Use Single Month to fill individual gaps.',
       );
       return;
     }
@@ -366,16 +384,7 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
         kwh = result.kwh;
       }
 
-      if (!mounted) return;
-
-      // Confirm the save with the shared centered popup, then go back.
-      // The form stays disabled while the popup is open.
-      await showSuccessPopup(context, message: message, kwh: kwh);
-
-      if (!mounted) return;
-
-      // Go back to the household dashboard.
-      Navigator.of(context).pop(true);
+      await _finishRecording(message, kwh);
     } on ApiException catch (e) {
       // Friendly backend message. The user stays on the form to fix it.
       // This includes an expired or missing login (401).
@@ -405,59 +414,180 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
     }
   }
 
-  /// Leaves the screen without saving.
-  void _cancel() {
-    if (!_isSaving) Navigator.of(context).pop();
+  Future<void> _finishRecording(String message, double? kwh) async {
+    if (!mounted) return;
+
+    // Keep the form disabled while the confirmation popup is open.
+    await showSuccessPopup(context, message: message, kwh: kwh);
+
+    if (mounted) Navigator.of(context).pop(true);
   }
+
+  void _selectSource(_RecordSource source) => setState(() => _source = source);
+
+  void _selectMethod(_RecordMode method) {
+    setState(() {
+      _mode = method;
+      _validateEdits = false;
+      _submitError = null;
+    });
+    if (_isMeter) _loadPreviousReading();
+    if (_isBatch) _loadMonthlyHistory();
+  }
+
+  void _back() {
+    if (_saving) return;
+    if (_mode != null) {
+      setState(() => _mode = null);
+    } else if (_source != null) {
+      setState(() => _source = null);
+    } else {
+      Navigator.of(context).pop();
+    }
+  }
+
+  String get _backLabel => switch ((_source, _mode)) {
+    (null, _) => widget.household.name,
+    (_, null) => 'Recording Options',
+    _ => 'Manual Entry',
+  };
 
   // ── Build ─────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
     // Inherit the app's selected theme instead of forcing light mode.
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: AppBackground(
-        child: Column(
-          children: [
-            const AppTopBar(),
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      maxWidth: AppLayout.contentMaxWidth,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        AppBackLink(
-                          label: widget.household.name,
-                          onPressed: _cancel,
-                        ),
-                        const SizedBox(height: 8),
-                        _buildHeader(),
-                        const SizedBox(height: 24),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(child: _buildFormCard()),
-                            const SizedBox(width: 24),
-                            SizedBox(width: 320, child: _buildSidePanel()),
-                          ],
-                        ),
-                      ],
+    return PopScope<bool>(
+      canPop: _source == null && !_saving,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _source != null) _back();
+      },
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: AppBackground(
+          child: Column(
+            children: [
+              const AppTopBar(),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: AppLayout.contentMaxWidth,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          AppBackLink(label: _backLabel, onPressed: _back),
+                          const SizedBox(height: 8),
+                          _buildHeader(),
+                          const SizedBox(height: 24),
+                          _buildWorkspace(),
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
+
+  Widget _buildWorkspace() {
+    switch (_source) {
+      case null:
+        return _choiceCards([
+          (
+            label: 'Upload Electricity Bill',
+            description:
+                'Scan a photo and review the bill details before saving.',
+            icon: Icons.document_scanner_outlined,
+            onPressed: () => _selectSource(_RecordSource.upload),
+          ),
+          (
+            label: 'Manual Entry',
+            description: 'Enter meter readings or billed consumption.',
+            icon: Icons.edit_note_rounded,
+            onPressed: () => _selectSource(_RecordSource.manual),
+          ),
+        ]);
+      case _RecordSource.upload:
+        return ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: SizedBox(
+            width: double.infinity,
+            child: BillUploadForm(
+              householdId: widget.household.id,
+              pickImage: widget.pickBillImage,
+              onSavingChanged: (saving) =>
+                  setState(() => _uploadSaving = saving),
+              onRecorded: (kwh) =>
+                  _finishRecording('Consumption recorded successfully.', kwh),
+            ),
+          ),
+        );
+      case _RecordSource.manual:
+        if (_mode == null) {
+          return _choiceCards([
+            (
+              label: 'Meter Reading',
+              description: 'Record the latest reading from your meter.',
+              icon: Icons.speed_outlined,
+              onPressed: () => _selectMethod(_RecordMode.meter),
+            ),
+            (
+              label: 'Single Month',
+              description: 'Enter billed kWh for one month.',
+              icon: Icons.event_outlined,
+              onPressed: () => _selectMethod(_RecordMode.singleMonth),
+            ),
+            (
+              label: 'Historical Batch',
+              description: 'Enter billed kWh for 6–120 months.',
+              icon: Icons.date_range_outlined,
+              onPressed: () => _selectMethod(_RecordMode.historical),
+            ),
+          ]);
+        }
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            if (constraints.maxWidth < 900) return _buildFormCard();
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: _buildFormCard()),
+                const SizedBox(width: 24),
+                SizedBox(width: 320, child: _buildSidePanel()),
+              ],
+            );
+          },
+        );
+    }
+  }
+
+  Widget _choiceCards(List<_RecordingOption> options) => LayoutBuilder(
+    builder: (context, constraints) {
+      const spacing = 16.0;
+      final width = constraints.maxWidth;
+      final columns = width < 520 ? 1 : (width < 790 ? 2 : options.length);
+      final cardWidth = (width - (columns - 1) * spacing) / columns;
+      return Wrap(
+        spacing: spacing,
+        runSpacing: spacing,
+        children: [
+          for (final option in options)
+            SizedBox(
+              width: cardWidth,
+              child: _RecordingOptionCard(option: option),
+            ),
+        ],
+      );
+    },
+  );
 
   Widget _buildHeader() {
     return Column(
@@ -474,11 +604,16 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
         ),
         const SizedBox(height: 6),
         Text(
-          _isMeter
-              ? 'Enter the readings from your electricity meter for '
-                    '${widget.household.name}.'
-              : 'Enter the monthly kWh from the bill for '
-                    '${widget.household.name}.',
+          switch ((_source, _mode)) {
+            (null, _) =>
+              'Choose how to record consumption for ${widget.household.name}.',
+            (_RecordSource.upload, _) =>
+              'Scan a bill for ${widget.household.name}.',
+            (_, null) => 'Choose a manual method for ${widget.household.name}.',
+            (_, _RecordMode.meter) =>
+              'Enter readings from the electricity meter for ${widget.household.name}.',
+            _ => 'Enter billed monthly usage for ${widget.household.name}.',
+          },
           style: TextStyle(
             color: LandingColors.textSecondary,
             fontSize: AppText.body + 1,
@@ -514,27 +649,16 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Align(
-              alignment: Alignment.centerLeft,
-              child: IgnorePointer(
-                ignoring: _isSaving,
-                child: AppPillTabs(
-                  labels: const [
-                    'Meter Reading',
-                    'Direct kWh',
-                    'Historical Batch',
-                  ],
-                  selected: _mode.index,
-                  onChanged: (index) {
-                    if (_isSaving || index == _mode.index) return;
-                    setState(() {
-                      _mode = _RecordMode.values[index];
-                      _validateEdits = false;
-                      _submitError = null;
-                    });
-                    if (_isBatch) _loadMonthlyHistory();
-                  },
-                ),
+            Text(
+              switch (_mode!) {
+                _RecordMode.meter => 'Meter Reading',
+                _RecordMode.singleMonth => 'Single Month',
+                _RecordMode.historical => 'Historical Batch',
+              },
+              style: TextStyle(
+                color: LandingColors.textPrimary,
+                fontSize: AppText.cardTitle,
+                fontWeight: FontWeight.w700,
               ),
             ),
             const SizedBox(height: 22),
@@ -549,18 +673,19 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
               _ErrorBanner(message: _submitError!),
             ],
             const SizedBox(height: 24),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 12,
+              runSpacing: 8,
               children: [
                 OutlinedButton(
-                  onPressed: _isSaving ? null : _cancel,
+                  onPressed: _isSaving ? null : _back,
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size(0, 52),
                     padding: const EdgeInsets.symmetric(horizontal: 28),
                   ),
                   child: const Text('Cancel'),
                 ),
-                const SizedBox(width: 12),
                 ElevatedButton.icon(
                   onPressed:
                       _isSaving ||
@@ -743,7 +868,7 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
                   decimal: true,
                 ),
                 onChanged: (value) => setState(() => row.kwh = value),
-                validator: _validateDirectKwh,
+                validator: MonthlyConsumption.validateKwh,
               ),
             ),
             if (_batch.length > 6)
@@ -802,7 +927,7 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
       hint: 'e.g. 125.50',
       helper: 'Total consumption shown on your bill',
       icon: Icons.bolt_rounded,
-      validator: _validateDirectKwh,
+      validator: MonthlyConsumption.validateKwh,
       last: true,
     ),
   ];
@@ -1118,15 +1243,6 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
     return null;
   }
 
-  String? _validateDirectKwh(String? value) {
-    final kwh = double.tryParse(value?.trim() ?? '');
-    if (kwh == null || !kwh.isFinite || kwh < 0.01) {
-      return 'Enter a consumption total of at least 0.01 kWh';
-    }
-    if (kwh > 99_999_999.99) return 'Consumption exceeds the supported range';
-    return null;
-  }
-
   // ── Date helpers ──────────────────────────────────────────────────────────
 
   /// Removes the time part so only the day is kept.
@@ -1155,6 +1271,58 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
 }
 
 // ── Small building blocks ───────────────────────────────────────────────────
+
+class _RecordingOptionCard extends StatelessWidget {
+  const _RecordingOptionCard({required this.option});
+
+  final _RecordingOption option;
+
+  @override
+  Widget build(BuildContext context) => GlassCard(
+    blur: 0,
+    padding: EdgeInsets.zero,
+    child: Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(LandingRadius.card),
+      child: InkWell(
+        onTap: option.onPressed,
+        borderRadius: BorderRadius.circular(LandingRadius.card),
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AppIconBadge(icon: option.icon, size: 40),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      option.label,
+                      style: TextStyle(
+                        color: LandingColors.textPrimary,
+                        fontSize: AppText.cardTitle,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      option.description,
+                      style: TextStyle(color: LandingColors.textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Icon(Icons.chevron_right_rounded, color: LandingColors.primary),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
 
 /// A numbered heading for one part of the form.
 class _StepHeader extends StatelessWidget {

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -220,6 +221,20 @@ class ApiService {
     },
   );
 
+  static Future<BillOcrDraft> previewBill({
+    required int householdId,
+    required Uint8List image,
+    required String contentType,
+  }) async {
+    final result = await _request(
+      '/api/households/$householdId/bill-ocr',
+      imageBytes: image,
+      contentType: contentType,
+      timeout: const Duration(seconds: 35),
+    );
+    return _parse(() => BillOcrDraft.fromJson(result));
+  }
+
   static Future<MonthlyConsumption> recordMonthlyConsumption({
     required int householdId,
     required DateTime billingMonth,
@@ -389,6 +404,8 @@ class ApiService {
     String? method,
     Map<String, String>? query,
     Map<String, dynamic>? body,
+    Uint8List? imageBytes,
+    String? contentType,
     bool authenticated = true,
     Duration timeout = const Duration(seconds: 15),
   }) async {
@@ -399,16 +416,20 @@ class ApiService {
       throw _sessionExpired;
     }
     final uri = Uri.parse('$baseUrl$path').replace(queryParameters: query);
+    final payload = imageBytes ?? (body == null ? null : jsonEncode(body));
     final headers = {
       if (active != null) 'Authorization': 'Bearer ${active.token}',
-      if (body != null) 'Content-Type': 'application/json',
+      if (payload != null) 'Content-Type': contentType ?? 'application/json',
     };
-    final payload = body == null ? null : jsonEncode(body);
     final http.Response response;
     try {
       response = await (switch (method) {
         'PUT' => http.put(uri, headers: headers, body: payload),
-        _ when body != null => http.post(uri, headers: headers, body: payload),
+        _ when payload != null => http.post(
+          uri,
+          headers: headers,
+          body: payload,
+        ),
         _ => http.get(uri, headers: headers),
       }).timeout(timeout);
     } on TimeoutException {

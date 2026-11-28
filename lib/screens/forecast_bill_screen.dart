@@ -410,7 +410,7 @@ class _ForecastBillScreenState extends State<ForecastBillScreen> {
         icon: Icons.insights_outlined,
         title: 'Monthly consumption history needed',
         message:
-            '$_historyMessage Use Direct kWh to fill individual gaps or Historical Batch to add six or more billing months.',
+            '$_historyMessage Use Single Month to fill individual gaps or Historical Batch to add six or more billing months.',
         action: LandingPrimaryButton(
           label: 'Record Consumption',
           large: false,
@@ -442,7 +442,7 @@ class _ForecastBillScreenState extends State<ForecastBillScreen> {
         title: 'Ready to forecast',
         message:
             'Predict next-month use and its estimated bill from at least '
-            'six consecutive billed months from Direct kWh or Historical Batch.',
+            'six consecutive billed months from an uploaded bill, Single Month, or Historical Batch.',
         action: LandingPrimaryButton(
           label: 'Generate Forecast',
           onPressed: _generate,
