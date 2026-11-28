@@ -301,12 +301,31 @@ class ApiService {
     return _parse(() => rows.map(MonthlyConsumption.fromJson).toList());
   }
 
-  static Future<ProviderRate> getCurrentElectricityRate(int householdId) async {
+  static Future<ProviderRate> getCurrentElectricityRate(
+    int householdId, {
+    DateTime? asOf,
+  }) async {
     final result = await _request(
       '/api/electricity-rates/current',
-      query: {'household_id': '$householdId'},
+      query: {
+        'household_id': '$householdId',
+        'verified_only': 'true',
+        if (asOf != null) 'as_of': _formatDate(asOf),
+      },
     );
     return _parse(() => ProviderRate.fromJson(result));
+  }
+
+  static Future<Map<String, ProviderRate>> getResidentialRates() async {
+    final rows = await _getList('/api/electricity-rates/residential', 'rates');
+    return _parse(
+      () => {
+        for (final row in rows)
+          if (row['status'] == 'current_period' ||
+              row['status'] == 'older_published')
+            row['provider'] as String: ProviderRate.fromJson(row),
+      },
+    );
   }
 
   static Future<ForecastResult> generateForecast({
@@ -364,8 +383,18 @@ class ApiService {
   static Future<List<Map<String, dynamic>>> getAdminConsumption() =>
       _getList('/api/admin/consumption', 'records');
 
-  static Future<List<ProviderRate>> getAdminRates() async {
-    final rows = await _getList('/api/admin/rates', 'rates');
+  static Future<List<ProviderRate>> getAdminRates({
+    int? limit,
+    int? offset,
+  }) async {
+    final rows = await _getList(
+      '/api/admin/rates',
+      'rates',
+      query: {
+        if (limit != null) 'limit': '$limit',
+        if (offset != null) 'offset': '$offset',
+      },
+    );
     return _parse(() => rows.map(ProviderRate.fromJson).toList());
   }
 
@@ -373,6 +402,7 @@ class ApiService {
     required String provider,
     required double ratePerKwh,
     required DateTime effectiveDate,
+    DateTime? billingPeriodEnd,
     String? sourceUrl,
     String? remarks,
   }) async {
@@ -383,6 +413,8 @@ class ApiService {
         'provider': provider.trim(),
         'rate_per_kwh': ratePerKwh,
         'effective_date': _formatDate(effectiveDate),
+        if (billingPeriodEnd != null)
+          'billing_period_end': _formatDate(billingPeriodEnd),
         'source_url': sourceUrl?.trim(),
         'remarks': remarks?.trim(),
       },

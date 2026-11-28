@@ -233,7 +233,7 @@ void main() {
   );
 
   testWidgets(
-    'saves a provider rate with its effective date and refreshes history',
+    'saves a provider rate with its billing period and evidence and refreshes history',
     (tester) async {
       Map<String, dynamic>? savedRate;
       var rateReads = 0;
@@ -251,14 +251,16 @@ void main() {
         expect(request.headers['authorization'], startsWith('Bearer '));
         final payload = jsonDecode(request.body) as Map<String, dynamic>;
         final today = DateTime.now();
+        final selectedDate = DateTime(
+          today.year,
+          today.month,
+          today.day,
+        ).toIso8601String().split('T').first;
         expect(payload, {
           'provider': 'ANECO',
           'rate_per_kwh': 8.125,
-          'effective_date': DateTime(
-            today.year,
-            today.month,
-            today.day,
-          ).toIso8601String().split('T').first,
+          'effective_date': selectedDate,
+          'billing_period_end': selectedDate,
           'source_url': 'https://example.org/notice',
           'remarks': 'Test notice',
         });
@@ -273,15 +275,22 @@ void main() {
         expect(find.text('No rate records found.'), findsOneWidget);
         await tap(tester, find.text('Save Rate'));
         expect(find.text('Choose a provider.'), findsOneWidget);
-        expect(find.text('Choose the effective date.'), findsOneWidget);
+        expect(find.text('Choose the billing period start.'), findsOneWidget);
         expect(savedRate, isNull);
         await tap(tester, find.byType(DropdownButtonFormField<String>));
         await tap(tester, find.text('ANECO').last);
         await tester.enterText(field('Rate per kWh (₱)'), '8.125');
-        await tap(tester, field('Effective Date'));
+        await tap(tester, field('Billing Period Start'));
         await tap(tester, find.text('OK'));
+        await tap(tester, field('Billing Period End'));
+        await tap(tester, find.text('OK'));
+        await tap(tester, find.text('Save Rate'));
+        expect(
+          find.text('Enter the official publication URL.'),
+          findsOneWidget,
+        );
         await tester.enterText(
-          field('Official Source URL (optional)'),
+          field('Official Source URL'),
           'https://example.org/notice',
         );
         await tester.enterText(field('Remarks (optional)'), 'Test notice');

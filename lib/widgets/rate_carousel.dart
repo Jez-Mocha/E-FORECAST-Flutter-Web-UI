@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../models/electricity_rate.dart';
+import '../services/api_service.dart';
+import 'rate_source.dart';
 import '../theme/landing_colors.dart';
 
 /// Three electricity-company cards stacked like a carousel.
@@ -12,8 +14,7 @@ import '../theme/landing_colors.dart';
 /// Every 4 seconds the LEFT card moves to the front, the front card moves
 /// to the right, and the right card moves to the left.
 ///
-/// No rate here is invented. If [ElectricityRate.ratePerKwh] is null, the
-/// card shows "Rate unavailable".
+/// Rates come from the verified residential publications endpoint.
 class RateCarousel extends StatefulWidget {
   final List<ElectricityRate> rates;
 
@@ -39,6 +40,7 @@ class _RateCarouselState extends State<RateCarousel>
   late final AnimationController _controller;
   late final CurvedAnimation _curve;
   Timer? _timer;
+  late final _rates = _loadRates();
 
   // The provider that was in front when the move started, and the one that
   // is (or will be) in front when it ends. When nothing is moving, both are
@@ -57,6 +59,18 @@ class _RateCarouselState extends State<RateCarousel>
     _curve = CurvedAnimation(parent: _controller, curve: Curves.easeInOutCubic);
 
     _startTimer();
+  }
+
+  Future<List<ElectricityRate>> _loadRates() async {
+    try {
+      final byCode = await ApiService.getResidentialRates();
+      return [
+        for (final rate in widget.rates)
+          rate.withPublication(byCode[rate.code]),
+      ];
+    } on ApiException {
+      return widget.rates;
+    }
   }
 
   @override
@@ -103,6 +117,13 @@ class _RateCarouselState extends State<RateCarousel>
 
   @override
   Widget build(BuildContext context) {
+    return FutureBuilder<List<ElectricityRate>>(
+      future: _rates,
+      builder: (context, snapshot) => _carousel(snapshot.data ?? widget.rates),
+    );
+  }
+
+  Widget _carousel(List<ElectricityRate> rates) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -122,10 +143,10 @@ class _RateCarouselState extends State<RateCarousel>
                   // Work out where each card is right now by blending from
                   // its old slot to its new slot.
                   final cards = <_PlacedCard>[
-                    for (var i = 0; i < widget.rates.length; i++)
+                    for (var i = 0; i < rates.length; i++)
                       _PlacedCard(
                         index: i,
-                        rate: widget.rates[i],
+                        rate: rates[i],
                         slot: _Slot.lerp(
                           _Slot.forPosition((i - _from) % 3, width),
                           _Slot.forPosition((i - _to) % 3, width),
@@ -337,11 +358,17 @@ class _RateCard extends StatelessWidget {
                 child: ClipRect(
                   child: OverflowBox(
                     alignment: Alignment.topLeft,
-                    minHeight: 140,
-                    maxHeight: 140,
+                    minHeight: 0,
+                    maxHeight: double.infinity,
                     child: Opacity(
                       opacity: detailOpacity,
-                      child: _CardDetails(rate: rate),
+                      child: IgnorePointer(
+                        ignoring: focus < 0.95,
+                        child: ExcludeFocus(
+                          excluding: focus < 0.95,
+                          child: _CardDetails(rate: rate),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -354,8 +381,7 @@ class _RateCard extends StatelessWidget {
   }
 }
 
-/// Area, rate, effective date and source.
-/// Area, rate, effective date and source.
+/// Residential publication, date checked, and evidence link.
 class _CardDetails extends StatelessWidget {
   final ElectricityRate rate;
 
@@ -363,80 +389,69 @@ class _CardDetails extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final effective = rate.effectiveLabel != null
-        ? 'Effective ${rate.effectiveLabel}'
-        : rate.effectiveText;
-    final source = rate.sourceLabel != null
-        ? 'Source: ${rate.sourceLabel}'
-        : rate.sourceText;
-
+    final publication = rate.publication;
+    final dates = MaterialLocalizations.of(context);
+    final secondary = TextStyle(
+      color: LandingColors.textSecondary,
+      fontSize: 12,
+    );
+    final checked = publication?.verifiedAt?.toUtc().add(
+      const Duration(hours: 8),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SizedBox(height: 2),
         Text(
           rate.area,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(color: LandingColors.textSecondary, fontSize: 13),
+          style: secondary,
         ),
-        const SizedBox(height: 12),
-        if (rate.hasRate)
+        const SizedBox(height: 4),
+        Text(
+          rate.rateText,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: publication == null
+                ? LandingColors.textSecondary
+                : LandingColors.primary,
+            fontSize: publication == null ? 16 : 23,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        if (publication != null) ...[
           Text(
-            rate.rateText,
+            publishedPeriod(
+              dates,
+              publication.effectiveDate,
+              publication.billingPeriodEnd,
+            ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: LandingColors.primary,
-              fontSize: 26,
-              fontWeight: FontWeight.w700,
-            ),
-          )
-        else
-          Row(
-            children: [
-              Icon(
-                Icons.info_outline_rounded,
-                size: 17,
-                color: LandingColors.textSecondary,
-              ),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  rate.rateText,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: LandingColors.textSecondary,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
+            style: secondary,
           ),
-        const Spacer(),
-        Text(
-          effective,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(color: LandingColors.textSecondary, fontSize: 12),
-        ),
-        const SizedBox(height: 3),
-        Text(
-          source,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(color: LandingColors.textSecondary, fontSize: 12),
-        ),
+          if (checked != null)
+            Text(
+              'Verified ${dates.formatShortDate(checked)}',
+              style: secondary,
+            ),
+          Text(
+            publication.status == 'older_published'
+                ? 'Older published rate'
+                : 'Current period',
+            style: secondary,
+          ),
+          RateSourceLink(
+            url: publication.sourceUrl,
+            sourceType: publication.sourceType,
+          ),
+        ],
       ],
     );
   }
 }
 
-/// Previous / next arrows with three small dots between them.
-/// The left arrow brings the left card forward; the right arrow brings the
-/// right card forward.
 class _Controls extends StatelessWidget {
   final int selected;
   final VoidCallback onLeft;

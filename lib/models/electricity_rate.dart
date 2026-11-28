@@ -1,46 +1,40 @@
-/// One electricity company shown in the Electricity Rates carousel.
-///
-/// IMPORTANT: no rate in this app is live. [ratePerKwh] is null until a
-/// rate has been checked against the provider's official source. When it is
-/// null, the UI shows "Rate unavailable" instead of a made-up number.
-/// Later, your teammate's backend can fill these values in.
+import 'billing_data.dart';
+
+/// Provider metadata and the latest residential publication for a carousel card.
 class ElectricityRate {
-  final String provider; // Company name, for example "Davao Light"
-  final String area; // Area the company serves
-  final double? ratePerKwh; // Residential rate in PHP per kWh (null = unknown)
-  final String? effectiveLabel; // For example "October 2026"
-  final String? sourceLabel; // Where the rate came from
+  final String code;
+  final String provider;
+  final String area;
+  final ProviderRate? publication;
 
   const ElectricityRate({
+    required this.code,
     required this.provider,
     required this.area,
-    this.ratePerKwh,
-    this.effectiveLabel,
-    this.sourceLabel,
+    this.publication,
   });
 
-  /// True only when a verified rate has been provided.
-  bool get hasRate => ratePerKwh != null;
+  ElectricityRate withPublication(ProviderRate? rate) => ElectricityRate(
+    code: code,
+    provider: provider,
+    area: area,
+    publication: rate,
+  );
 
-  /// Text to show on the card.
-  String get rateText {
-    final rate = ratePerKwh;
-    if (rate == null) return 'Rate unavailable';
-    return '₱${rate.toStringAsFixed(2)} / kWh';
-  }
-
-  /// Text for the effective date line.
-  String get effectiveText => effectiveLabel ?? 'Effective date not available';
-
-  /// Text for the source line.
-  String get sourceText => sourceLabel ?? 'Source not yet verified';
+  String get rateText => publication == null
+      ? 'Rate unavailable'
+      : '₱${formatRate(publication!.ratePerKwh)} / kWh';
 }
 
-/// The three providers for the carousel.
-/// All rates are intentionally empty for now. We will check official sources
-/// in a later step and only fill in numbers we can confirm.
+String formatRate(double rate) =>
+    rate.toStringAsFixed(4).replaceFirst(RegExp(r'0{1,2}$'), '');
+
 const List<ElectricityRate> electricityRates = [
-  ElectricityRate(provider: 'ANECO', area: 'Agusan del Norte'),
-  ElectricityRate(provider: 'Davao Light', area: 'Davao City area'),
-  ElectricityRate(provider: 'DORECO', area: 'Davao Oriental'),
+  ElectricityRate(code: 'ANECO', provider: 'ANECO', area: 'Agusan del Norte'),
+  ElectricityRate(
+    code: 'DLPC',
+    provider: 'Davao Light',
+    area: 'Davao City area',
+  ),
+  ElectricityRate(code: 'DORECO', provider: 'DORECO', area: 'Davao Oriental'),
 ];

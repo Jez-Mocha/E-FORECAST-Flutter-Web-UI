@@ -154,10 +154,17 @@ void main() {
       final forecast = await ApiService.generateForecast(householdId: id);
       expect(forecast.month, month(1));
       expect(forecast.provider, 'ANECO');
-      expect(forecast.ratePerKwh, 12.35);
+      final rate = await ApiService.getCurrentElectricityRate(
+        id,
+        asOf: DateTime(month(1).year, month(1).month, 18),
+      );
+      expect(rate, isNotNull);
+      expect(forecast.ratePerKwh, rate.ratePerKwh);
+      expect(forecast.rateBillingPeriodEnd, rate.billingPeriodEnd);
+      expect(forecast.rateSourceUrl, rate.sourceUrl);
       expect(
         forecast.estimatedBill,
-        closeTo(forecast.predictedKwh * 12.35, 0.08),
+        closeTo(forecast.predictedKwh * rate.ratePerKwh, 0.08),
       );
 
       await ApiService.login(

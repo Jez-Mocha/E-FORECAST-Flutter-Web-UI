@@ -9,6 +9,7 @@ import '../theme/app_effects.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_tokens.dart';
 import '../theme/landing_colors.dart';
+import '../widgets/rate_source.dart';
 import '../widgets/admin_rate_form.dart';
 import '../widgets/app_components.dart';
 import '../widgets/app_top_bar.dart';
@@ -32,6 +33,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   late Future<_Collection<_Row>> _forecasts;
   late Future<_Collection<ProviderRate>> _rates;
   bool _accessDenied = false;
+  static const _ratePageSize = 30;
+  int _rateOffset = 0;
 
   bool get _canAccess =>
       !_accessDenied && ApiService.session?.role == AccountRole.admin;
@@ -44,7 +47,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       _households = _load(ApiService.getAdminHouseholds);
       _consumption = _load(ApiService.getAdminConsumption);
       _forecasts = _load(ApiService.getAdminForecasts);
-      _rates = _load(ApiService.getAdminRates);
+      _rates = _load(_getRatePage);
     }
   }
 
@@ -84,9 +87,19 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     showTemporaryMessage(context, 'Billing cycle saved.');
   }
 
+  Future<List<ProviderRate>> _getRatePage() =>
+      ApiService.getAdminRates(limit: _ratePageSize, offset: _rateOffset);
+
   void _reloadRates() {
     setState(() {
-      _rates = _load(ApiService.getAdminRates);
+      _rates = _load(_getRatePage);
+    });
+  }
+
+  void _changeRatePage(int offset) {
+    setState(() {
+      _rateOffset = offset;
+      _rates = _load(_getRatePage);
     });
   }
 
@@ -377,7 +390,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             AdminRateForm(
-              onSaved: _reloadRates,
+              onSaved: () => _changeRatePage(0),
               onApiError: _handleAccessError,
             ),
             const SizedBox(height: AppSpacing.xl),
@@ -390,7 +403,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               columns: const [
                 'Provider',
                 '₱/kWh',
-                'Effective Date',
+                'Billing Period',
+                'Verification',
                 'Source URL',
                 'Remarks',
                 'Added',
@@ -398,11 +412,48 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               row: (rate) => [
                 rate.provider ?? 'Legacy / Unassigned',
                 rate.ratePerKwh.toStringAsFixed(4),
-                dates.formatShortDate(rate.effectiveDate),
+                publishedPeriod(
+                  dates,
+                  rate.effectiveDate,
+                  rate.billingPeriodEnd,
+                ),
+                rate.verifiedAt == null
+                    ? 'Legacy / Unverified'
+                    : '${rateSourceName(rate.sourceType)} · ${dates.formatShortDate(rate.verifiedAt!.toUtc().add(const Duration(hours: 8)))}',
                 _text(rate.sourceUrl),
                 _text(rate.remarks),
                 _date(dates, rate.createdAt),
               ],
+            ),
+            FutureBuilder<_Collection<ProviderRate>>(
+              future: _rates,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState != ConnectionState.done) {
+                  return const SizedBox.shrink();
+                }
+                final count = snapshot.data?.items?.length ?? 0;
+                if (_rateOffset == 0 && count < _ratePageSize) {
+                  return const SizedBox.shrink();
+                }
+                return Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 8,
+                  children: [
+                    TextButton(
+                      onPressed: _rateOffset == 0
+                          ? null
+                          : () => _changeRatePage(_rateOffset - _ratePageSize),
+                      child: const Text('Newer rates'),
+                    ),
+                    TextButton(
+                      onPressed: count < _ratePageSize
+                          ? null
+                          : () => _changeRatePage(_rateOffset + _ratePageSize),
+                      child: const Text('Older rates'),
+                    ),
+                  ],
+                );
+              },
             ),
           ],
         ),

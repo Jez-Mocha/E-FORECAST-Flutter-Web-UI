@@ -10,6 +10,10 @@ class ProviderRate {
     this.sourceUrl,
     this.remarks,
     this.createdAt,
+    this.billingPeriodEnd,
+    this.verifiedAt,
+    this.sourceType,
+    this.status,
   });
 
   final int id;
@@ -19,6 +23,10 @@ class ProviderRate {
   final String? sourceUrl;
   final String? remarks;
   final DateTime? createdAt;
+  final DateTime? billingPeriodEnd;
+  final DateTime? verifiedAt;
+  final String? sourceType;
+  final String? status;
 
   factory ProviderRate.fromJson(Map<String, dynamic> json) => ProviderRate(
     id: json['rate_id'] as int,
@@ -28,6 +36,10 @@ class ProviderRate {
     sourceUrl: json['source_url'] as String?,
     remarks: json['remarks'] as String?,
     createdAt: DateTime.tryParse('${json['created_at'] ?? ''}'),
+    billingPeriodEnd: DateTime.tryParse('${json['billing_period_end']}'),
+    verifiedAt: DateTime.tryParse('${json['verified_at']}'),
+    sourceType: json['source_type'] as String?,
+    status: json['status'] as String?,
   );
 }
 

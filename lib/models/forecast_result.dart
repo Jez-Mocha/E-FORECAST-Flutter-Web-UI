@@ -12,6 +12,9 @@ class ForecastResult {
   final String? provider;
   final double? ratePerKwh;
   final DateTime? rateEffectiveDate;
+  final DateTime? rateBillingPeriodEnd;
+  final String? rateSourceUrl;
+  final String? rateSourceType;
   final bool? rateIsForForecastMonth;
   final String? rateMessage;
 
@@ -23,6 +26,9 @@ class ForecastResult {
     this.provider,
     this.ratePerKwh,
     this.rateEffectiveDate,
+    this.rateBillingPeriodEnd,
+    this.rateSourceUrl,
+    this.rateSourceType,
     this.rateIsForForecastMonth,
     this.rateMessage,
   });
@@ -45,6 +51,11 @@ class ForecastResult {
       provider: json['provider'] as String?,
       ratePerKwh: _toDouble(json['rate_per_kwh']),
       rateEffectiveDate: DateTime.tryParse('${json['rate_effective_date']}'),
+      rateBillingPeriodEnd: DateTime.tryParse(
+        '${json['rate_billing_period_end']}',
+      ),
+      rateSourceUrl: json['rate_source_url'] as String?,
+      rateSourceType: json['rate_source_type'] as String?,
       rateIsForForecastMonth: json['rate_is_for_forecast_month'] as bool?,
       rateMessage: json['rate_message'] as String?,
     );

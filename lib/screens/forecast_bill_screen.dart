@@ -15,6 +15,7 @@ import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_tokens.dart';
 import '../theme/landing_colors.dart';
+import '../widgets/rate_source.dart';
 import '../widgets/app_back_link.dart';
 import '../widgets/app_top_bar.dart';
 import 'historical_consumption_screen.dart';
@@ -83,7 +84,10 @@ class _ForecastBillScreenState extends State<ForecastBillScreen> {
     try {
       final today = DateTime.now();
       final cycle = BillingCycle.current(today, billingDay);
-      final rate = await ApiService.getCurrentElectricityRate(id);
+      final rate = await ApiService.getCurrentElectricityRate(
+        id,
+        asOf: cycle.end,
+      );
       // A legacy reading may need a matching meter baseline before the cycle.
       final readings = await ApiService.getConsumptionHistory(
         id,
@@ -376,9 +380,14 @@ class _ForecastBillScreenState extends State<ForecastBillScreen> {
             const SizedBox(height: AppSpacing.md),
             _caption(
               'Energy charges at ${_rateMoney(rate.ratePerKwh)}/kWh '
-              '(effective ${dates.formatShortDate(rate.effectiveDate)}). '
+              '(${publishedPeriod(dates, rate.effectiveDate, rate.billingPeriodEnd)}). '
               'Projection uses ${usage.coveredDays} days of recorded meter intervals.',
             ),
+            if (rate.status == 'older_published')
+              _caption(
+                'This estimate uses an older published rate. The billing tariff may differ.',
+              ),
+            RateSourceLink(url: rate.sourceUrl, sourceType: rate.sourceType),
             if (usage.hasUndatedReadings) ...[
               const SizedBox(height: AppSpacing.sm),
               _caption(
@@ -497,7 +506,7 @@ class _ForecastBillScreenState extends State<ForecastBillScreen> {
                 value: _money(result.estimatedBill),
                 caption: rate == null
                     ? 'Cost of the predicted consumption'
-                    : '${_rateMoney(rate)}/kWh${effectiveDate == null ? '' : ' · Effective ${dates.formatShortDate(effectiveDate)}'}',
+                    : '${_rateMoney(rate)}/kWh${effectiveDate == null ? '' : ' · ${publishedPeriod(dates, effectiveDate, result.rateBillingPeriodEnd)}'}',
                 highlight: true,
               ),
             ),
@@ -508,6 +517,10 @@ class _ForecastBillScreenState extends State<ForecastBillScreen> {
           result.rateMessage ?? 'This is an estimate made by the forecasting model. Your real use and bill may differ.',
         ),
         const SizedBox(height: AppSpacing.xl),
+        RateSourceLink(
+          url: result.rateSourceUrl,
+          sourceType: result.rateSourceType,
+        ),
         LandingSecondaryButton(label: 'Generate Again', onPressed: _generate),
       ],
     );
