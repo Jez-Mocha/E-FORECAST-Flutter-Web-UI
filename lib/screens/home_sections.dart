@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/energy_models.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_colors.dart';
 import '../widgets/feature_card.dart';
 import '../widgets/interactive_chart.dart';
@@ -86,7 +87,7 @@ class HeroSection extends StatelessWidget {
       child: const Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.bolt_rounded, color: AppColors.cyan, size: 14),
+          Icon(AppIcons.electricity, color: AppColors.cyan, size: 14),
           SizedBox(width: 6),
           Text('XGBoost-Powered Household Forecasting',
               style: TextStyle(color: AppColors.cyan, fontSize: 12, fontWeight: FontWeight.w600)),
@@ -128,7 +129,7 @@ class HeroSection extends StatelessWidget {
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             elevation: 0,
           ),
-          icon: const Icon(Icons.rocket_launch_rounded, size: 17),
+          icon: const Icon(AppIcons.launch, size: 17),
           label: const Text('Start Forecasting', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
         ),
         OutlinedButton.icon(
@@ -139,7 +140,7 @@ class HeroSection extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
           ),
-          icon: const Icon(Icons.calculate_outlined, size: 17),
+          icon: const Icon(AppIcons.calculator, size: 17),
           label: const Text('See Estimator', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
         ),
       ],
@@ -255,28 +256,28 @@ class FeaturesSection extends StatelessWidget {
       const FeatureItem(
         title: 'Smart Meter Ingestion',
         description: 'Log and track monthly kWh meter readings with automatic billing cycle normalization and anomaly detection.',
-        icon: Icons.speed_rounded,
+        icon: AppIcons.meterBold,
         badge: 'INGESTION',
         accentColor: AppColors.cyan,
       ),
       const FeatureItem(
         title: 'XGBoost ML Pipeline',
         description: 'Gradient boosted trees model historical consumption trends, weather fluctuations, and appliance loads.',
-        icon: Icons.auto_graph_rounded,
+        icon: AppIcons.forecastBold,
         badge: 'ALGORITHM',
         accentColor: AppColors.purple,
       ),
       const FeatureItem(
         title: 'Tariff & Bill Estimation',
         description: 'Accurate cost forecasting based on Philippine utility tiered rates (generation, transmission, lifeline subsidies).',
-        icon: Icons.receipt_long_rounded,
+        icon: AppIcons.billBold,
         badge: 'ACCURACY',
         accentColor: AppColors.emerald,
       ),
       const FeatureItem(
         title: 'Peak Load Optimization',
         description: 'Proactive alerts and time-of-use recommendations to shift high-wattage appliance usage off peak hours.',
-        icon: Icons.energy_savings_leaf_rounded,
+        icon: AppIcons.sustainabilityBold,
         badge: 'OPTIMIZATION',
         accentColor: AppColors.amber,
       ),
@@ -344,25 +345,25 @@ class HowItWorksSection extends StatelessWidget {
         step: '01',
         title: 'Input Meter Readings',
         description: 'Enter your monthly kWh usage or dial readings manually or sync from your electric utility statement.',
-        icon: Icons.edit_note_rounded,
+        icon: AppIcons.recordReadingBold,
       ),
       const StepItem(
         step: '02',
         title: 'Cycle Normalization',
         description: 'E-FORECAST normalizes your billing days, accounts for seasonal weather trends, and detects unexpected usage spikes.',
-        icon: Icons.analytics_rounded,
+        icon: AppIcons.analyticsBold,
       ),
       const StepItem(
         step: '03',
         title: 'XGBoost ML Inference',
         description: 'Gradient boosted machine learning trees process household patterns and forecast next month’s consumption trajectory.',
-        icon: Icons.psychology_rounded,
+        icon: AppIcons.modelBold,
       ),
       const StepItem(
         step: '04',
         title: 'Prevent Bill Shocks',
         description: 'Receive estimated bill amounts before the meter is read, with personalized recommendations to save electricity.',
-        icon: Icons.savings_rounded,
+        icon: AppIcons.cashBold,
       ),
     ];
 
@@ -486,7 +487,7 @@ class CtaSection extends StatelessWidget {
                     color: AppColors.primary.withValues(alpha: 0.12),
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.electric_bolt_rounded, color: AppColors.cyan, size: 28),
+                  child: const Icon(AppIcons.powerBold, color: AppColors.cyan, size: 28),
                 ),
                 const SizedBox(height: 20),
                 const Text(
@@ -523,7 +524,7 @@ class CtaSection extends StatelessWidget {
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                         elevation: 0,
                       ),
-                      icon: const Icon(Icons.person_add_rounded, size: 18),
+                      icon: const Icon(AppIcons.register, size: 18),
                       label: const Text('Create Free Account', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
                     ),
                     OutlinedButton.icon(
@@ -537,7 +538,7 @@ class CtaSection extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 16),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                       ),
-                      icon: const Icon(Icons.login_rounded, size: 18),
+                      icon: const Icon(AppIcons.signIn, size: 18),
                       label: const Text('Sign In', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
                     ),
                   ],

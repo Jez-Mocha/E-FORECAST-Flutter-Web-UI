@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -106,11 +107,15 @@ class ApiService {
   static Future<List<Map<String, dynamic>>> getHouseholds() =>
       _getList('/api/households', 'households');
 
+  static Future<void> deleteHousehold(int householdId) async {
+    await _request('/api/households/$householdId', method: 'DELETE');
+  }
+
   static Future<Household> createHousehold({
     required String householdName,
     required String address,
     required String meterNumber,
-    required int occupants,
+    required int numberOfAppliances,
     required String electricityProvider,
     required int billingCycleDay,
   }) async {
@@ -120,7 +125,7 @@ class ApiService {
         'household_name': householdName,
         'address': address,
         'meter_number': meterNumber,
-        'occupants': occupants,
+        'number_of_appliances': numberOfAppliances,
         'electricity_provider': electricityProvider,
         'billing_cycle_day': billingCycleDay,
       },
@@ -134,17 +139,19 @@ class ApiService {
     return household;
   }
 
-  static Future<Household> updateHouseholdBilling({
+  static Future<Household> updateHouseholdDetails({
     required int householdId,
+    required String meterNumber,
     required String electricityProvider,
-    required int billingCycleDay,
+    int? numberOfAppliances,
   }) async {
     final result = await _request(
-      '/api/households/$householdId/billing',
+      '/api/households/$householdId/details',
       method: 'PUT',
       body: {
+        'meter_number': meterNumber,
         'electricity_provider': electricityProvider,
-        'billing_cycle_day': billingCycleDay,
+        'number_of_appliances': ?numberOfAppliances,
       },
     );
     final household = _parse(() => Household.fromJson(result));
@@ -218,6 +225,22 @@ class ApiService {
     },
   );
 
+  static Future<BillOcrDraft> previewBill({
+    required int householdId,
+    required Uint8List image,
+    required String contentType,
+    bool includeHistory = false,
+  }) async {
+    final result = await _request(
+      '/api/households/$householdId/bill-ocr',
+      query: includeHistory ? {'include_history': 'true'} : null,
+      imageBytes: image,
+      contentType: contentType,
+      timeout: const Duration(seconds: 35),
+    );
+    return _parse(() => BillOcrDraft.fromJson(result));
+  }
+
   static Future<MonthlyConsumption> recordMonthlyConsumption({
     required int householdId,
     required DateTime billingMonth,
@@ -236,23 +259,77 @@ class ApiService {
     return _parse(() => MonthlyConsumption.fromJson(result));
   }
 
+  static Future<int> recordMonthlyConsumptionBatch({
+    required int householdId,
+    required List<MonthlyConsumption> records,
+  }) async {
+    final result = await _request(
+      '/api/monthly-consumption/batch',
+      body: {
+        'household_id': householdId,
+        'records': records
+            .map(
+              (record) => {
+                'billing_month': _formatDate(
+                  DateTime(record.month.year, record.month.month),
+                ),
+                'consumption_kwh': record.kwh,
+              },
+            )
+            .toList(),
+      },
+      timeout: const Duration(seconds: 30),
+    );
+    if (result['total_records'] != records.length) throw _unexpected;
+    return records.length;
+  }
+
   static Future<List<MonthlyConsumption>> getMonthlyConsumptionHistory(
-    int householdId,
-  ) async {
+    int householdId, {
+    DateTime? startMonth,
+    DateTime? endMonth,
+  }) async {
     final rows = await _getList(
       '/api/monthly-consumption/history',
       'records',
-      query: {'household_id': '$householdId'},
+      query: {
+        'household_id': '$householdId',
+        if (startMonth != null)
+          'start_month': _formatDate(
+            DateTime(startMonth.year, startMonth.month),
+          ),
+        if (endMonth != null)
+          'end_month': _formatDate(DateTime(endMonth.year, endMonth.month)),
+      },
     );
     return _parse(() => rows.map(MonthlyConsumption.fromJson).toList());
   }
 
-  static Future<ProviderRate> getCurrentElectricityRate(int householdId) async {
+  static Future<ProviderRate> getCurrentElectricityRate(
+    int householdId, {
+    DateTime? asOf,
+  }) async {
     final result = await _request(
       '/api/electricity-rates/current',
-      query: {'household_id': '$householdId'},
+      query: {
+        'household_id': '$householdId',
+        'verified_only': 'true',
+        if (asOf != null) 'as_of': _formatDate(asOf),
+      },
     );
     return _parse(() => ProviderRate.fromJson(result));
+  }
+
+  static Future<Map<String, ProviderRate>> getResidentialRates() async {
+    final rows = await _getList('/api/electricity-rates/residential', 'rates');
+    return _parse(
+      () => {
+        for (final row in rows)
+          if (row['status'] == 'current_period' ||
+              row['status'] == 'older_published')
+            row['provider'] as String: ProviderRate.fromJson(row),
+      },
+    );
   }
 
   static Future<ForecastResult> generateForecast({
@@ -289,14 +366,39 @@ class ApiService {
   static Future<List<Map<String, dynamic>>> getAdminHouseholds() =>
       _getList('/api/admin/households', 'households');
 
+  static Future<void> updateAdminBillingCycle({
+    required int householdId,
+    required int billingCycleDay,
+  }) async {
+    final result = await _request(
+      '/api/admin/households/$householdId/billing-cycle',
+      method: 'PUT',
+      body: {'billing_cycle_day': billingCycleDay},
+    );
+    if (result['household_id'] != householdId ||
+        result['billing_cycle_day'] != billingCycleDay) {
+      throw _unexpected;
+    }
+  }
+
   static Future<List<Map<String, dynamic>>> getAdminForecasts() =>
       _getList('/api/admin/forecasts', 'forecasts');
 
   static Future<List<Map<String, dynamic>>> getAdminConsumption() =>
       _getList('/api/admin/consumption', 'records');
 
-  static Future<List<ProviderRate>> getAdminRates() async {
-    final rows = await _getList('/api/admin/rates', 'rates');
+  static Future<List<ProviderRate>> getAdminRates({
+    int? limit,
+    int? offset,
+  }) async {
+    final rows = await _getList(
+      '/api/admin/rates',
+      'rates',
+      query: {
+        if (limit != null) 'limit': '$limit',
+        if (offset != null) 'offset': '$offset',
+      },
+    );
     return _parse(() => rows.map(ProviderRate.fromJson).toList());
   }
 
@@ -304,6 +406,7 @@ class ApiService {
     required String provider,
     required double ratePerKwh,
     required DateTime effectiveDate,
+    DateTime? billingPeriodEnd,
     String? sourceUrl,
     String? remarks,
   }) async {
@@ -314,6 +417,8 @@ class ApiService {
         'provider': provider.trim(),
         'rate_per_kwh': ratePerKwh,
         'effective_date': _formatDate(effectiveDate),
+        if (billingPeriodEnd != null)
+          'billing_period_end': _formatDate(billingPeriodEnd),
         'source_url': sourceUrl?.trim(),
         'remarks': remarks?.trim(),
       },
@@ -337,6 +442,8 @@ class ApiService {
     String? method,
     Map<String, String>? query,
     Map<String, dynamic>? body,
+    Uint8List? imageBytes,
+    String? contentType,
     bool authenticated = true,
     Duration timeout = const Duration(seconds: 15),
   }) async {
@@ -347,16 +454,21 @@ class ApiService {
       throw _sessionExpired;
     }
     final uri = Uri.parse('$baseUrl$path').replace(queryParameters: query);
+    final payload = imageBytes ?? (body == null ? null : jsonEncode(body));
     final headers = {
       if (active != null) 'Authorization': 'Bearer ${active.token}',
-      if (body != null) 'Content-Type': 'application/json',
+      if (payload != null) 'Content-Type': contentType ?? 'application/json',
     };
-    final payload = body == null ? null : jsonEncode(body);
     final http.Response response;
     try {
       response = await (switch (method) {
         'PUT' => http.put(uri, headers: headers, body: payload),
-        _ when body != null => http.post(uri, headers: headers, body: payload),
+        'DELETE' => http.delete(uri, headers: headers),
+        _ when payload != null => http.post(
+          uri,
+          headers: headers,
+          body: payload,
+        ),
         _ => http.get(uri, headers: headers),
       }).timeout(timeout);
     } on TimeoutException {
@@ -377,6 +489,9 @@ class ApiService {
     final code = error is Map && error['code'] is String
         ? error['code'] as String
         : null;
+    final validationMessage = code == 'VALIDATION_ERROR' && error is Map
+        ? _validationMessage(error['details'])
+        : null;
     final message = error is Map && error['message'] is String
         ? error['message'] as String
         : null;
@@ -391,10 +506,31 @@ class ApiService {
     throw ApiException(
       response.statusCode >= 500
           ? 'The server had a problem. Please try again later.'
-          : message ?? 'The request failed (HTTP ${response.statusCode}).',
+          : validationMessage ??
+                message ??
+                'The request failed (HTTP ${response.statusCode}).',
       statusCode: response.statusCode,
       code: code,
     );
+  }
+
+  static String? _validationMessage(Object? details) {
+    if (details is! List) return null;
+    final messages = <String>[];
+    for (final detail in details.whereType<Map>()) {
+      final location = detail['location'];
+      final message = detail['message'];
+      if (location is! List || message is! String) continue;
+      final field = switch (location) {
+        [_, 'records', int index, String key] =>
+          'Row ${index + 1}, ${key.replaceAll('_', ' ')}',
+        [_, String key] => key.replaceAll('_', ' '),
+        _ => '',
+      };
+      final text = message.replaceFirst('Value error, ', '');
+      messages.add(field.isEmpty ? text : '$field: $text');
+    }
+    return messages.isEmpty ? null : messages.join('\n');
   }
 
   static Object? _decode(String body) {

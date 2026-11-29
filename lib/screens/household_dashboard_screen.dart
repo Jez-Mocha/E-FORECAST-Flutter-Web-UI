@@ -5,6 +5,7 @@ import '../landing/landing_widgets.dart'
 import '../models/billing_data.dart';
 import '../models/household.dart';
 import '../services/api_service.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_effects.dart';
 import '../theme/app_tokens.dart';
 import '../theme/landing_colors.dart';
@@ -14,6 +15,7 @@ import '../widgets/app_message.dart';
 import '../widgets/app_top_bar.dart';
 import 'add_household_screen.dart';
 import 'forecast_bill_screen.dart';
+import 'historical_consumption_screen.dart';
 import 'record_consumption_screen.dart';
 import 'usage_history_screen.dart';
 import 'usage_monitoring_screen.dart';
@@ -23,12 +25,12 @@ import 'usage_monitoring_screen.dart';
 /// History, Usage Monitoring and Forecast & Bill open their own screens.
 class HouseholdDashboardScreen extends StatefulWidget {
   final Household household;
-  final ValueChanged<Household>? onBillingUpdated;
+  final ValueChanged<Household>? onDetailsUpdated;
 
   const HouseholdDashboardScreen({
     super.key,
     required this.household,
-    this.onBillingUpdated,
+    this.onDetailsUpdated,
   });
 
   @override
@@ -39,22 +41,57 @@ class HouseholdDashboardScreen extends StatefulWidget {
 class _HouseholdDashboardScreenState extends State<HouseholdDashboardScreen> {
   late Household household = widget.household;
 
-  Future<void> _editBilling() async {
+  Future<void> _editDetails() async {
     final updated = await Navigator.of(context).push<Household>(
       MaterialPageRoute(
-        builder: (_) => AddHouseholdScreen(editBillingFor: household),
+        builder: (_) => AddHouseholdScreen(editDetailsFor: household),
       ),
     );
     if (!mounted || updated == null) return;
     setState(() => household = updated);
-    widget.onBillingUpdated?.call(updated);
-    showTemporaryMessage(context, 'Billing settings saved.');
+    widget.onDetailsUpdated?.call(updated);
+    showTemporaryMessage(context, 'Household details saved.');
+  }
+
+  bool _refreshing = false;
+
+  Future<void> _refreshDetails() async {
+    setState(() => _refreshing = true);
+    try {
+      final rows = await ApiService.getHouseholds();
+      final updated = rows
+          .map(Household.fromJson)
+          .where((item) => item.id == household.id)
+          .firstOrNull;
+      if (!mounted) return;
+      if (updated == null) {
+        showTemporaryMessage(
+          context,
+          'Household details are no longer available.',
+        );
+        return;
+      }
+      setState(() => household = updated);
+      widget.onDetailsUpdated?.call(updated);
+    } on ApiException catch (error) {
+      if (mounted) showTemporaryMessage(context, error.message);
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
   }
 
   void _openRecordConsumption(BuildContext context) {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => RecordConsumptionScreen(household: household),
+      ),
+    );
+  }
+
+  void _openHistoricalConsumption(BuildContext context) {
+    Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => HistoricalConsumptionScreen(household: household),
       ),
     );
   }
@@ -117,9 +154,21 @@ class _HouseholdDashboardScreenState extends State<HouseholdDashboardScreen> {
                         ],
                         if (household.id != null && !household.isSample) ...[
                           const SizedBox(height: 12),
-                          LandingSecondaryButton(
-                            label: 'Edit Billing Settings',
-                            onPressed: _editBilling,
+                          Wrap(
+                            spacing: 12,
+                            runSpacing: 8,
+                            children: [
+                              LandingSecondaryButton(
+                                label: 'Edit Household Details',
+                                onPressed: _refreshing ? null : _editDetails,
+                              ),
+                              LandingSecondaryButton(
+                                label: _refreshing
+                                    ? 'Refreshing…'
+                                    : 'Refresh Details',
+                                onPressed: _refreshing ? null : _refreshDetails,
+                              ),
+                            ],
                           ),
                         ],
                         const SizedBox(height: 32),
@@ -143,6 +192,8 @@ class _HouseholdDashboardScreenState extends State<HouseholdDashboardScreen> {
                         const SizedBox(height: 16),
                         _ToolGrid(
                           onRecord: () => _openRecordConsumption(context),
+                          onHistorical: () =>
+                              _openHistoricalConsumption(context),
                           onHistory: () => _openUsageHistory(context),
                           onMonitoring: () => _openUsageMonitoring(context),
                           onForecast: () => _openForecastBill(context),
@@ -174,11 +225,11 @@ String? _noteFor(Household h) {
   if (h.isSample) {
     return 'This is a sample household. Its values are placeholders.';
   }
-  if (h.provider.trim().isEmpty || h.billingCycleDay == null) {
-    return 'Add your provider and billing cycle day to see bill estimates.';
+  if (h.billingCycleDay == null) {
+    return 'Ask an administrator to set your billing cycle day for meter-based bill estimates.';
   }
-  if (h.occupants <= 0) {
-    return 'Some household details are not available for this household.';
+  if (h.provider.trim().isEmpty) {
+    return 'Add your electricity provider to see bill estimates.';
   }
   return null;
 }
@@ -193,7 +244,7 @@ class _HouseholdHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final meter = household.meterNumber?.trim();
-    final occupants = household.occupants;
+    final appliances = household.numberOfAppliances;
     final billingDay = household.billingCycleDay;
 
     return GlassCard(
@@ -205,7 +256,7 @@ class _HouseholdHeader extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              const AppIconBadge(icon: Icons.home_rounded, size: 60),
+              const AppIconBadge(icon: AppIcons.homeBold, size: 60),
               const SizedBox(width: 18),
               Expanded(
                 child: Column(
@@ -227,7 +278,7 @@ class _HouseholdHeader extends StatelessWidget {
                     Row(
                       children: [
                         Icon(
-                          Icons.location_on_outlined,
+                          AppIcons.location,
                           size: 16,
                           color: LandingColors.textSecondary,
                         ),
@@ -280,16 +331,17 @@ class _HouseholdHeader extends StatelessWidget {
             children: [
               Expanded(
                 child: _DetailTile(
-                  icon: Icons.people_outline_rounded,
-                  label: 'Occupants',
-                  value: occupants <= 0 ? null : '$occupants',
-                  unit: occupants == 1 ? 'occupant' : 'occupants',
+                  icon: AppIcons.appliances,
+                  label: 'Appliances',
+                  value: appliances?.toString(),
+                  unit: appliances == 1 ? 'appliance' : 'appliances',
+                  missingLabel: 'Unknown',
                 ),
               ),
               const SizedBox(width: 14),
               Expanded(
                 child: _DetailTile(
-                  icon: Icons.bolt_rounded,
+                  icon: AppIcons.electricity,
                   label: 'Electricity provider',
                   value: household.provider.trim().isEmpty
                       ? null
@@ -306,7 +358,7 @@ class _HouseholdHeader extends StatelessWidget {
               const SizedBox(width: 14),
               Expanded(
                 child: _DetailTile(
-                  icon: Icons.event_outlined,
+                  icon: AppIcons.billingCalendar,
                   label: 'Billing cycle',
                   value: billingDay == null ? null : 'Day $billingDay',
                   unit: 'of the month',
@@ -339,7 +391,7 @@ class _MeterChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.speed_rounded, size: 15, color: LandingColors.primary),
+          Icon(AppIcons.meterBold, size: 15, color: LandingColors.primary),
           const SizedBox(width: 6),
           Text(
             'Meter $meter',
@@ -385,7 +437,7 @@ class _HouseholdRateTileState extends State<_HouseholdRateTile> {
         final rate = snapshot.data;
         final error = snapshot.error;
         final tile = _DetailTile(
-          icon: Icons.payments_outlined,
+          icon: AppIcons.payment,
           label: 'Rate per kWh',
           value: rate == null ? null : _formatRate(rate.ratePerKwh),
           unit: 'per kWh',
@@ -512,7 +564,7 @@ class _InfoNote extends StatelessWidget {
       child: Row(
         children: [
           Icon(
-            Icons.info_outline_rounded,
+            AppIcons.info,
             size: 16,
             color: LandingColors.textSecondary,
           ),
@@ -534,16 +586,17 @@ class _InfoNote extends StatelessWidget {
 
 // ── Household tools ─────────────────────────────────────────────────────────
 
-/// Record Consumption as a full-width primary card, then the three other
-/// tools in an equal row below it.
+/// Two entry cards followed by the three reporting tools.
 class _ToolGrid extends StatelessWidget {
   final VoidCallback onRecord;
+  final VoidCallback onHistorical;
   final VoidCallback onHistory;
   final VoidCallback onMonitoring;
   final VoidCallback onForecast;
 
   const _ToolGrid({
     required this.onRecord,
+    required this.onHistorical,
     required this.onHistory,
     required this.onMonitoring,
     required this.onForecast,
@@ -553,69 +606,95 @@ class _ToolGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     const gap = 16.0;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _PrimaryToolCard(
-          icon: Icons.edit_note_rounded,
-          title: 'Record Consumption',
-          description:
-              'Enter your previous and current meter readings to keep your '
-              'usage, forecast and bill up to date.',
-          actionLabel: 'Record readings',
-          onTap: onRecord,
-        ),
-        const SizedBox(height: gap),
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: _ToolCard(
-                  icon: Icons.history_rounded,
-                  accent: AppAccent.purple,
-                  title: 'Usage History',
-                  description:
-                      'Browse past readings and how much you used each period.',
-                  onTap: onHistory,
-                ),
-              ),
-              const SizedBox(width: gap),
-              Expanded(
-                child: _ToolCard(
-                  icon: Icons.show_chart_rounded,
-                  accent: AppAccent.green,
-                  title: 'Usage Monitoring',
-                  description:
-                      'Follow your electricity usage trends over time.',
-                  onTap: onMonitoring,
-                ),
-              ),
-              const SizedBox(width: gap),
-              Expanded(
-                child: _ToolCard(
-                  icon: Icons.auto_graph_rounded,
-                  accent: AppAccent.orange,
-                  title: 'Forecast & Bill',
-                  description: 'See projected usage and an estimated bill for this cycle.',
-                  onTap: onForecast,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
+    final entryCards = <Widget>[
+      _PrimaryToolCard(
+        icon: AppIcons.recordReadingBold,
+        title: 'Record Consumption',
+        description: 'Enter your previous and current meter readings.',
+        actionLabel: 'Record readings',
+        onTap: onRecord,
+      ),
+      _PrimaryToolCard(
+        icon: AppIcons.historicalBold,
+        title: 'Historical Consumption',
+        description: 'Scan a bill or add historical monthly kWh manually.',
+        actionLabel: 'Add historical usage',
+        onTap: onHistorical,
+        useVioletPalette: true,
+      ),
+    ];
+    final reportCards = <Widget>[
+      _ToolCard(
+        icon: AppIcons.historyBold,
+        accent: AppAccent.purple,
+        title: 'Usage History',
+        description: 'Browse past readings and billed monthly usage.',
+        onTap: onHistory,
+      ),
+      _ToolCard(
+        icon: AppIcons.usageBold,
+        accent: AppAccent.green,
+        title: 'Usage Monitoring',
+        description: 'Follow your electricity usage trends over time.',
+        onTap: onMonitoring,
+      ),
+      _ToolCard(
+        icon: AppIcons.forecastBold,
+        accent: AppAccent.orange,
+        title: 'Forecast & Bill',
+        description: 'See projected usage and estimated electricity costs.',
+        onTap: onForecast,
+      ),
+    ];
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        Widget group(List<Widget> cards, double minWidth) {
+          if (constraints.maxWidth < minWidth) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (index, card) in cards.indexed) ...[
+                  if (index > 0) const SizedBox(height: gap),
+                  card,
+                ],
+              ],
+            );
+          }
+          return IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (index, card) in cards.indexed) ...[
+                  if (index > 0) const SizedBox(width: gap),
+                  Expanded(child: card),
+                ],
+              ],
+            ),
+          );
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            group(entryCards, 610),
+            const SizedBox(height: gap),
+            group(reportCards, 690),
+          ],
+        );
+      },
     );
   }
 }
 
-/// The primary action: a full-width blue card with a clear call to action.
+/// A primary entry card with a clear call to action.
 class _PrimaryToolCard extends StatefulWidget {
   final IconData icon;
   final String title;
   final String description;
   final String actionLabel;
   final VoidCallback onTap;
+  final bool useVioletPalette;
 
   const _PrimaryToolCard({
     required this.icon,
@@ -623,6 +702,7 @@ class _PrimaryToolCard extends StatefulWidget {
     required this.description,
     required this.actionLabel,
     required this.onTap,
+    this.useVioletPalette = false,
   });
 
   @override
@@ -630,12 +710,22 @@ class _PrimaryToolCard extends StatefulWidget {
 }
 
 class _PrimaryToolCardState extends State<_PrimaryToolCard> {
+  static const _violetAccent = Color(0xFF4F35C5);
+  static const _violetGradient = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [Color(0xFF3730A3), _violetAccent, Color(0xFF7C3AED)],
+    stops: [0, 0.54, 1],
+  );
+
   bool _hover = false;
 
   @override
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(LandingRadius.card);
-    final onPrimary = LandingColors.onPrimary;
+    final violet = widget.useVioletPalette;
+    final onPrimary = violet ? Colors.white : LandingColors.onPrimary;
+    final accent = violet ? _violetAccent : LandingColors.primary;
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -646,13 +736,13 @@ class _PrimaryToolCardState extends State<_PrimaryToolCard> {
         curve: Curves.easeOut,
         transform: Matrix4.translationValues(0, _hover ? -3 : 0, 0),
         decoration: BoxDecoration(
-          gradient: LandingColors.primaryGradient,
+          gradient: violet ? _violetGradient : LandingColors.primaryGradient,
           borderRadius: radius,
           boxShadow: [
             BoxShadow(
-              color: LandingColors.primary.withValues(alpha: 0.22),
-              blurRadius: 24,
-              offset: const Offset(0, 10),
+              color: accent.withValues(alpha: violet && _hover ? 0.30 : 0.22),
+              blurRadius: violet ? 20 : 24,
+              offset: Offset(0, violet ? 8 : 10),
             ),
           ],
         ),
@@ -669,10 +759,12 @@ class _PrimaryToolCardState extends State<_PrimaryToolCard> {
                     width: 64,
                     height: 64,
                     decoration: BoxDecoration(
-                      color: onPrimary.withValues(alpha: 0.18),
+                      color: onPrimary.withValues(alpha: violet ? 0.13 : 0.18),
                       borderRadius: BorderRadius.circular(18),
                       border: Border.all(
-                        color: onPrimary.withValues(alpha: 0.28),
+                        color: onPrimary.withValues(
+                          alpha: violet ? 0.24 : 0.28,
+                        ),
                       ),
                     ),
                     child: Icon(widget.icon, color: onPrimary, size: 34),
@@ -695,7 +787,9 @@ class _PrimaryToolCardState extends State<_PrimaryToolCard> {
                         Text(
                           widget.description,
                           style: TextStyle(
-                            color: onPrimary.withValues(alpha: 0.9),
+                            color: violet
+                                ? const Color(0xFFF3E8FF)
+                                : onPrimary.withValues(alpha: 0.9),
                             fontSize: 14.5,
                             height: 1.45,
                           ),
@@ -719,16 +813,16 @@ class _PrimaryToolCardState extends State<_PrimaryToolCard> {
                         Text(
                           widget.actionLabel,
                           style: TextStyle(
-                            color: LandingColors.primary,
+                            color: accent,
                             fontSize: 14.5,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
                         const SizedBox(width: 8),
                         Icon(
-                          Icons.arrow_forward_rounded,
+                          AppIcons.forward,
                           size: 18,
-                          color: LandingColors.primary,
+                          color: accent,
                         ),
                       ],
                     ),
@@ -817,7 +911,7 @@ class _ToolCardState extends State<_ToolCard> {
                                 : color.withValues(alpha: 0.10),
                           ),
                           child: Icon(
-                            Icons.arrow_forward_rounded,
+                            AppIcons.forward,
                             size: 17,
                             color: _hover ? Colors.white : color,
                           ),

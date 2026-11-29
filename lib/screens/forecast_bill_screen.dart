@@ -1,22 +1,20 @@
 import 'package:flutter/material.dart';
 
 import '../landing/landing_widgets.dart'
-    show
-        LandingCard,
-        LandingContainer,
-        LandingPrimaryButton,
-        LandingSecondaryButton,
-        LandingStatTile;
+    show LandingCard, LandingContainer, LandingStatTile;
 import '../models/billing_cycle.dart';
 import '../models/billing_data.dart';
 import '../models/forecast_result.dart';
 import '../models/household.dart';
 import '../services/api_service.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_tokens.dart';
 import '../theme/landing_colors.dart';
+import '../widgets/rate_source.dart';
 import '../widgets/app_back_link.dart';
 import '../widgets/app_top_bar.dart';
+import 'historical_consumption_screen.dart';
 import 'record_consumption_screen.dart';
 
 typedef _BillEstimate = ({
@@ -66,7 +64,7 @@ class _ForecastBillScreenState extends State<ForecastBillScreen> {
     }
     final day = household.billingCycleDay;
     if (day == null || day < 1 || day > 31) {
-      return 'This household has no billing cycle day configured.';
+      return 'Ask an administrator to set the billing cycle day for meter-based bill estimates.';
     }
     if (household.provider.trim().isEmpty) {
       return 'This household has no electricity provider configured.';
@@ -82,7 +80,10 @@ class _ForecastBillScreenState extends State<ForecastBillScreen> {
     try {
       final today = DateTime.now();
       final cycle = BillingCycle.current(today, billingDay);
-      final rate = await ApiService.getCurrentElectricityRate(id);
+      final rate = await ApiService.getCurrentElectricityRate(
+        id,
+        asOf: cycle.end,
+      );
       // A legacy reading may need a matching meter baseline before the cycle.
       final readings = await ApiService.getConsumptionHistory(
         id,
@@ -132,7 +133,9 @@ class _ForecastBillScreenState extends State<ForecastBillScreen> {
         _isLoading = false;
         if (e.code == 'INSUFFICIENT_HISTORICAL_DATA' ||
             e.code == 'INVALID_MONTHLY_HISTORY') {
-          _historyMessage = e.message;
+          _historyMessage = e.code == 'INSUFFICIENT_HISTORICAL_DATA'
+              ? 'Not enough historical data for forecasting.'
+              : e.message;
         } else {
           _forecastRateMissing = _isMissingRate(e);
           _errorMessage = e.message;
@@ -165,6 +168,21 @@ class _ForecastBillScreenState extends State<ForecastBillScreen> {
     });
   }
 
+  Future<void> _openHistoricalConsumption() async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) =>
+            HistoricalConsumptionScreen(household: widget.household),
+      ),
+    );
+    if (!mounted || saved != true) return;
+    setState(() {
+      _result = null;
+      _historyMessage = null;
+      _errorMessage = null;
+    });
+  }
+
   bool _isMissingRate(ApiException error) =>
       error.code == 'RATE_NOT_FOUND' ||
       error.code == 'RATE_UNAVAILABLE' ||
@@ -188,9 +206,11 @@ class _ForecastBillScreenState extends State<ForecastBillScreen> {
             Expanded(
               child: SingleChildScrollView(
                 child: LandingContainer(
-                  maxWidth: 960,
+                  maxWidth: AppLayout.contentMaxWidth,
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 40),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AppSpacing.xl,
+                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -201,13 +221,7 @@ class _ForecastBillScreenState extends State<ForecastBillScreen> {
                         const SizedBox(height: AppSpacing.md),
                         _buildHeader(),
                         const SizedBox(height: AppSpacing.xl),
-                        _sectionTitle('Billing Cycle Estimates'),
-                        const SizedBox(height: AppSpacing.md),
-                        _buildBillEstimates(),
-                        const SizedBox(height: AppSpacing.xl),
-                        _sectionTitle('Monthly XGBoost Forecast'),
-                        const SizedBox(height: AppSpacing.md),
-                        _buildBody(),
+                        _buildPanels(),
                       ],
                     ),
                   ),
@@ -248,74 +262,118 @@ class _ForecastBillScreenState extends State<ForecastBillScreen> {
     );
   }
 
-  Widget _sectionTitle(String text) => Text(
-    text,
-    style: TextStyle(
-      color: LandingColors.textPrimary,
-      fontSize: AppText.sectionTitle,
-      fontWeight: FontWeight.w700,
-    ),
-  );
+  Widget _buildPanels() {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const gap = AppSpacing.lg;
+        final textScale =
+            MediaQuery.textScalerOf(context).scale(AppText.body) / AppText.body;
+        final sideBySide = constraints.maxWidth >= 824 * textScale;
+        final panelWidth = sideBySide
+            ? (constraints.maxWidth - gap) / 2
+            : constraints.maxWidth;
+        final stackStats = panelWidth < 360 * textScale;
 
-  Widget _buildBillEstimates() {
-    final missingSettings = _missingBillSettings;
-    if (missingSettings != null) {
-      return _buildStateCard(
-        icon: Icons.event_outlined,
-        title: 'Billing settings unavailable',
-        message: missingSettings,
-      );
-    }
-
-    return FutureBuilder<_BillLoad>(
-      future: _bill,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return _buildStateCard(
-            title: 'Loading bill estimates…',
-            message: 'Checking the provider rate and meter history.',
-            loading: true,
-          );
-        }
-        final bill = snapshot.data?.estimate;
-        if (bill != null) {
-          return _buildBillResult(bill.cycle, bill.usage, bill.rate);
-        }
-        final error = snapshot.data?.error;
-        final rateMissing = error is ApiException && _isMissingRate(error);
-        return _buildStateCard(
-          icon: Icons.info_outline_rounded,
-          title: rateMissing
-              ? 'Provider rate unavailable'
-              : 'Could not load bill estimates',
-          message: error is ApiException ? error.message : 'Please try again.',
-          action: LandingSecondaryButton(
-            label: 'Retry Bill Estimates',
-            onPressed: () => setState(() {
-              _bill = _loadBill();
-            }),
-          ),
+        return FutureBuilder<_BillLoad>(
+          future: _bill,
+          builder: (context, snapshot) {
+            final bill = _ForecastPanel(
+              title: 'Billing Cycle Estimates',
+              icon: AppIcons.billBold,
+              content: _buildBillEstimates(snapshot, stackStats: stackStats),
+            );
+            final forecast = _ForecastPanel(
+              title: 'Monthly XGBoost Forecast',
+              icon: AppIcons.forecastBold,
+              violet: true,
+              content: _buildBody(stackStats: stackStats),
+            );
+            if (sideBySide) {
+              return IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: bill),
+                    const SizedBox(width: gap),
+                    Expanded(child: forecast),
+                  ],
+                ),
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                bill,
+                const SizedBox(height: gap),
+                forecast,
+              ],
+            );
+          },
         );
       },
     );
   }
 
-  Widget _buildBillResult(
+  _PanelContent _buildBillEstimates(
+    AsyncSnapshot<_BillLoad> snapshot, {
+    required bool stackStats,
+  }) {
+    final missingSettings = _missingBillSettings;
+    if (missingSettings != null) {
+      return _buildState(
+        title: 'Billing settings unavailable',
+        message: missingSettings,
+      );
+    }
+
+    if (snapshot.connectionState == ConnectionState.waiting) {
+      return _buildState(
+        title: 'Loading bill estimates…',
+        message: 'Checking the provider rate and meter history.',
+        loading: true,
+      );
+    }
+    final bill = snapshot.data?.estimate;
+    if (bill != null) {
+      return _buildBillResult(
+        bill.cycle,
+        bill.usage,
+        bill.rate,
+        stackStats: stackStats,
+      );
+    }
+    final error = snapshot.data?.error;
+    final rateMissing = error is ApiException && _isMissingRate(error);
+    return _buildState(
+      title: rateMissing
+          ? 'Provider rate unavailable'
+          : 'Could not load bill estimates',
+      message: error is ApiException ? error.message : 'Please try again.',
+      action: _PanelAction(
+        label: 'Retry Bill Estimates',
+        onPressed: () => setState(() {
+          _bill = _loadBill();
+        }),
+        outlined: true,
+      ),
+    );
+  }
+
+  _PanelContent _buildBillResult(
     BillingCycle cycle,
     BillingUsage usage,
-    ProviderRate rate,
-  ) {
+    ProviderRate rate, {
+    required bool stackStats,
+  }) {
     final projected = usage.projectedKwh(cycle);
     if (projected == null) {
-      return _buildStateCard(
-        icon: Icons.speed_outlined,
+      return _buildState(
         title: 'No dated meter intervals for this cycle',
         message: usage.hasUndatedReadings
             ? 'Some readings have no usable previous date. Add a new meter reading to estimate this cycle.'
             : 'Record meter readings to estimate charges for this cycle.',
-        action: LandingPrimaryButton(
+        action: _PanelAction(
           label: 'Record Consumption',
-          large: false,
           onPressed: _openRecordConsumption,
         ),
       );
@@ -324,51 +382,44 @@ class _ForecastBillScreenState extends State<ForecastBillScreen> {
     final dates = MaterialLocalizations.of(context);
     final period =
         '${dates.formatShortDate(cycle.start)} – ${dates.formatShortDate(cycle.end)}';
-    return SizedBox(
-      width: double.infinity,
-      child: LandingCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _caption('Cycle: $period'),
-            const SizedBox(height: AppSpacing.md),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: LandingStatTile(
-                    label: 'Current Estimated Bill',
-                    value: _money(usage.kwh * rate.ratePerKwh),
-                    caption:
-                        '${usage.kwh.toStringAsFixed(2)} kWh recorded this cycle',
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.lg),
-                Expanded(
-                  child: LandingStatTile(
-                    label: 'Projected Cycle Bill',
-                    value: _money(projected * rate.ratePerKwh),
-                    caption:
-                        '${projected.toStringAsFixed(2)} kWh projected over ${cycle.days} days',
-                    highlight: true,
-                  ),
-                ),
-              ],
+    return _PanelContent(
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _caption('Cycle: $period'),
+          const SizedBox(height: AppSpacing.md),
+          _StatPair(
+            stacked: stackStats,
+            first: LandingStatTile(
+              label: 'Current Estimated Bill',
+              value: _money(usage.kwh * rate.ratePerKwh),
+              caption:
+                  '${usage.kwh.toStringAsFixed(2)} kWh recorded this cycle',
             ),
-            const SizedBox(height: AppSpacing.md),
+            second: LandingStatTile(
+              label: 'Projected Cycle Bill',
+              value: _money(projected * rate.ratePerKwh),
+              caption:
+                  '${projected.toStringAsFixed(2)} kWh projected over ${cycle.days} days',
+              highlight: true,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          _caption(
+            'Energy charges at ${_rateMoney(rate.ratePerKwh)}/kWh '
+            '(${publishedPeriod(dates, rate.effectiveDate, rate.billingPeriodEnd)}). '
+            'Projection uses ${usage.coveredDays} days of recorded meter intervals.',
+          ),
+          if (rate.status == 'older_published')
             _caption(
-              'Energy charges at ${_rateMoney(rate.ratePerKwh)}/kWh '
-              '(effective ${dates.formatShortDate(rate.effectiveDate)}). '
-              'Projection uses ${usage.coveredDays} days of recorded meter intervals.',
+              'This estimate uses an older published rate. The billing tariff may differ.',
             ),
-            if (usage.hasUndatedReadings) ...[
-              const SizedBox(height: AppSpacing.sm),
-              _caption(
-                'Readings without a usable previous date were excluded.',
-              ),
-            ],
+          RateSourceLink(url: rate.sourceUrl, sourceType: rate.sourceType),
+          if (usage.hasUndatedReadings) ...[
+            const SizedBox(height: AppSpacing.sm),
+            _caption('Readings without a usable previous date were excluded.'),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -384,10 +435,9 @@ class _ForecastBillScreenState extends State<ForecastBillScreen> {
 
   /// Chooses what to show: no server ID, loading, not enough data, error,
   /// the result, or the first "Generate Forecast" prompt.
-  Widget _buildBody() {
+  _PanelContent _buildBody({required bool stackStats}) {
     if (widget.household.id == null) {
-      return _buildStateCard(
-        icon: Icons.cloud_off_outlined,
+      return _buildState(
         title: 'Not saved on the server yet',
         message:
             'This household is not saved on the server yet, so a forecast '
@@ -396,7 +446,7 @@ class _ForecastBillScreenState extends State<ForecastBillScreen> {
     }
 
     if (_isLoading) {
-      return _buildStateCard(
+      return _buildState(
         title: 'Generating your forecast…',
         message: 'This will only take a moment.',
         loading: true,
@@ -404,153 +454,327 @@ class _ForecastBillScreenState extends State<ForecastBillScreen> {
     }
 
     if (_historyMessage != null) {
-      return _buildStateCard(
-        icon: Icons.insights_outlined,
+      return _buildState(
         title: 'Monthly consumption history needed',
         message:
-            '$_historyMessage Use Direct kWh to enter billed monthly totals.',
-        action: LandingPrimaryButton(
-          label: 'Record Consumption',
-          large: false,
-          onPressed: _openRecordConsumption,
+            '$_historyMessage Open Historical Consumption to add billed months.',
+        action: _PanelAction(
+          label: 'Historical Consumption',
+          onPressed: _openHistoricalConsumption,
         ),
       );
     }
 
     if (_errorMessage != null) {
-      return _buildStateCard(
-        icon: Icons.error_outline_rounded,
+      return _buildState(
         title: _forecastRateMissing
             ? 'Forecast rate unavailable'
             : 'Could not generate forecast',
         message: _errorMessage!,
-        action: LandingPrimaryButton(
-          label: 'Try Again',
-          large: false,
-          onPressed: _generate,
-        ),
+        action: _PanelAction(label: 'Try Again', onPressed: _generate),
       );
     }
 
     final result = _result;
 
     if (result == null) {
-      return _buildStateCard(
-        icon: Icons.auto_graph_rounded,
+      return _buildState(
         title: 'Ready to forecast',
         message:
             'Predict next-month use and its estimated bill from at least '
-            'six consecutive monthly Direct kWh entries.',
-        action: LandingPrimaryButton(
-          label: 'Generate Forecast',
-          onPressed: _generate,
-        ),
+            'six consecutive billed months from Historical Consumption.',
+        action: _PanelAction(label: 'Generate Forecast', onPressed: _generate),
       );
     }
 
-    return _buildResult(result);
+    return _buildResult(result, stackStats: stackStats);
   }
 
   /// The two result tiles, a short note and the Generate Again button.
-  Widget _buildResult(ForecastResult result) {
+  _PanelContent _buildResult(
+    ForecastResult result, {
+    required bool stackStats,
+  }) {
     final month = result.month;
     final dates = MaterialLocalizations.of(context);
     final rate = result.ratePerKwh;
     final effectiveDate = result.rateEffectiveDate;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: LandingStatTile(
-                label: 'Predicted Consumption',
-                value: '${result.predictedKwh.toStringAsFixed(2)} kWh',
-                caption: month == null
-                    ? 'Next month'
-                    : dates.formatMonthYear(month),
-              ),
+    return _PanelContent(
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _StatPair(
+            stacked: stackStats,
+            first: LandingStatTile(
+              label: 'Predicted Consumption',
+              value: '${result.predictedKwh.toStringAsFixed(2)} kWh',
+              caption: month == null
+                  ? 'Next month'
+                  : dates.formatMonthYear(month),
             ),
-            const SizedBox(width: AppSpacing.lg),
-            Expanded(
-              child: LandingStatTile(
-                label: 'Forecast Estimated Bill',
-                value: _money(result.estimatedBill),
-                caption: rate == null
-                    ? 'Cost of the predicted consumption'
-                    : '${_rateMoney(rate)}/kWh${effectiveDate == null ? '' : ' · Effective ${dates.formatShortDate(effectiveDate)}'}',
-                highlight: true,
-              ),
+            second: LandingStatTile(
+              label: 'Forecast Estimated Bill',
+              value: _money(result.estimatedBill),
+              caption: rate == null
+                  ? 'Cost of the predicted consumption'
+                  : '${_rateMoney(rate)}/kWh${effectiveDate == null ? '' : ' · ${publishedPeriod(dates, effectiveDate, result.rateBillingPeriodEnd)}'}',
             ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        _caption(
-          result.rateMessage ?? 'This is an estimate made by the forecasting model. Your real use and bill may differ.',
-        ),
-        const SizedBox(height: AppSpacing.xl),
-        LandingSecondaryButton(label: 'Generate Again', onPressed: _generate),
-      ],
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          _caption(
+            result.rateMessage ?? 'This is an estimate made by the forecasting model. Your real use and bill may differ.',
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          RateSourceLink(
+            url: result.rateSourceUrl,
+            sourceType: result.rateSourceType,
+          ),
+        ],
+      ),
+      action: _PanelAction(
+        label: 'Generate Again',
+        onPressed: _generate,
+        outlined: true,
+      ),
     );
   }
 
-  /// One card for the idle, loading, not-enough-data, error and
-  /// no-server-ID states.
-  Widget _buildStateCard({
+  _PanelContent _buildState({
     required String title,
     required String message,
-    IconData? icon,
     bool loading = false,
-    Widget? action,
+    _PanelAction? action,
   }) {
-    return SizedBox(
-      width: double.infinity,
-      child: LandingCard(
-        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 48),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (loading)
-              SizedBox(
-                width: 32,
-                height: 32,
-                child: CircularProgressIndicator(
-                  strokeWidth: 3,
-                  color: LandingColors.primary,
-                ),
-              )
-            else if (icon != null)
-              Icon(icon, size: 36, color: LandingColors.primary),
-            const SizedBox(height: AppSpacing.lg),
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: LandingColors.textPrimary,
-                fontSize: AppText.cardTitle,
-                fontWeight: FontWeight.w700,
-              ),
+    return _PanelContent(
+      loading: loading,
+      action: action,
+      body: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: TextStyle(
+              color: LandingColors.textPrimary,
+              fontSize: AppText.cardTitle,
+              fontWeight: FontWeight.w700,
             ),
-            const SizedBox(height: AppSpacing.sm),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 460),
-              child: Text(
-                message,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: LandingColors.textSecondary,
-                  fontSize: AppText.body,
-                  height: 1.5,
-                ),
-              ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            message,
+            style: TextStyle(
+              color: LandingColors.textSecondary,
+              fontSize: AppText.body,
+              height: 1.5,
             ),
-            if (action != null) ...[
-              const SizedBox(height: AppSpacing.xl),
-              action,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PanelContent {
+  const _PanelContent({required this.body, this.action, this.loading = false});
+
+  final Widget body;
+  final _PanelAction? action;
+  final bool loading;
+}
+
+class _PanelAction {
+  const _PanelAction({
+    required this.label,
+    required this.onPressed,
+    this.outlined = false,
+  });
+
+  final String label;
+  final VoidCallback onPressed;
+  final bool outlined;
+}
+
+/// Shared frame and bottom-aligned action for a billing or forecast state.
+class _ForecastPanel extends StatelessWidget {
+  const _ForecastPanel({
+    required this.title,
+    required this.icon,
+    required this.content,
+    this.violet = false,
+  });
+
+  final String title;
+  final IconData icon;
+  final _PanelContent content;
+  final bool violet;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final fill = violet ? const Color(0xFF5B36C9) : const Color(0xFF1D4ED8);
+    final accent = dark
+        ? (violet ? const Color(0xFFC4ADFF) : const Color(0xFF94BCFF))
+        : fill;
+    final action = content.action;
+
+    return LandingCard(
+      borderColor: Color.alphaBlend(
+        accent.withValues(alpha: 0.22),
+        LandingColors.border,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: dark ? 0.18 : 0.10),
+                      borderRadius: BorderRadius.circular(
+                        LandingRadius.control,
+                      ),
+                    ),
+                    child: content.loading
+                        ? SizedBox.square(
+                            dimension: 20,
+                            child: CircularProgressIndicator(
+                              color: accent,
+                              strokeWidth: 2.5,
+                            ),
+                          )
+                        : Icon(icon, size: 23, color: accent),
+                  ),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: TextStyle(
+                        color: LandingColors.textPrimary,
+                        fontSize: AppText.sectionTitle,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              Theme(
+                data: theme.copyWith(
+                  textButtonTheme: TextButtonThemeData(
+                    style: TextButton.styleFrom(foregroundColor: accent),
+                  ),
+                ),
+                child: content.body,
+              ),
             ],
-          ],
+          ),
+          if (action != null)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.xl),
+              child: _ForecastButton(
+                action: action,
+                accent: accent,
+                fill: fill,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ForecastButton extends StatelessWidget {
+  const _ForecastButton({
+    required this.action,
+    required this.accent,
+    required this.fill,
+  });
+
+  final _PanelAction action;
+  final Color accent;
+  final Color fill;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = ButtonStyle(
+      minimumSize: const WidgetStatePropertyAll(Size(0, 48)),
+      padding: const WidgetStatePropertyAll(
+        EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      ),
+      shape: WidgetStatePropertyAll(
+        RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(LandingRadius.control),
         ),
+      ),
+      textStyle: const WidgetStatePropertyAll(
+        TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+      ),
+      foregroundColor: WidgetStatePropertyAll(
+        action.outlined ? accent : Colors.white,
+      ),
+    );
+    final label = Text(action.label, textAlign: TextAlign.center);
+    if (action.outlined) {
+      return OutlinedButton(
+        onPressed: action.onPressed,
+        style: style.copyWith(
+          side: WidgetStatePropertyAll(
+            BorderSide(color: accent.withValues(alpha: 0.55)),
+          ),
+        ),
+        child: label,
+      );
+    }
+    return FilledButton(
+      onPressed: action.onPressed,
+      style: style.copyWith(backgroundColor: WidgetStatePropertyAll(fill)),
+      child: label,
+    );
+  }
+}
+
+class _StatPair extends StatelessWidget {
+  const _StatPair({
+    required this.stacked,
+    required this.first,
+    required this.second,
+  });
+
+  final bool stacked;
+  final Widget first;
+  final Widget second;
+
+  @override
+  Widget build(BuildContext context) {
+    if (stacked) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          first,
+          const SizedBox(height: AppSpacing.sm),
+          second,
+        ],
+      );
+    }
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: first),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(child: second),
+        ],
       ),
     );
   }

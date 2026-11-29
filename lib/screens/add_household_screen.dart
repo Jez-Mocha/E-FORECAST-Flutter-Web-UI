@@ -10,11 +10,11 @@ import '../landing/landing_widgets.dart'
 import '../models/electricity_provider.dart';
 import '../models/household.dart';
 import '../services/api_service.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_tokens.dart';
 import '../theme/landing_colors.dart';
 import '../widgets/app_back_link.dart';
-import '../widgets/app_message.dart';
 import '../widgets/app_top_bar.dart';
 
 /// SCR-04: Add Household.
@@ -23,9 +23,9 @@ import '../widgets/app_top_bar.dart';
 /// return a [Household] to the screen that opened it (via Navigator.pop).
 /// If saving fails, the user stays on the form and nothing is returned.
 class AddHouseholdScreen extends StatefulWidget {
-  const AddHouseholdScreen({super.key, this.editBillingFor});
+  const AddHouseholdScreen({super.key, this.editDetailsFor});
 
-  final Household? editBillingFor;
+  final Household? editDetailsFor;
 
   @override
   State<AddHouseholdScreen> createState() => _AddHouseholdScreenState();
@@ -35,30 +35,36 @@ class _AddHouseholdScreenState extends State<AddHouseholdScreen> {
   final _formKey = GlobalKey<FormState>();
 
   final _nameCtrl = TextEditingController();
-  final _meterCtrl = TextEditingController();
+  late final _meterCtrl = TextEditingController(
+    text: widget.editDetailsFor?.meterNumber?.trim(),
+  );
   final _streetCtrl = TextEditingController();
   final _cityCtrl = TextEditingController();
-  final _occupantsCtrl = TextEditingController();
+  late final _appliancesCtrl = TextEditingController(
+    text: widget.editDetailsFor?.numberOfAppliances?.toString(),
+  );
   late final _billingDayCtrl = TextEditingController(
-    text: widget.editBillingFor?.billingCycleDay?.toString(),
+    text: widget.editDetailsFor?.billingCycleDay?.toString(),
   );
   late String? _providerCode = _existingProvider;
 
-  bool get _isEditing => widget.editBillingFor != null;
+  bool get _isEditing => widget.editDetailsFor != null;
 
   String? get _existingProvider {
-    final provider = widget.editBillingFor?.provider;
+    final provider = widget.editDetailsFor?.provider;
     return provider == null || provider.isEmpty ? null : provider;
   }
 
   String get _saveLabel => _isSaving
       ? 'Saving…'
       : _isEditing
-      ? 'Save Billing Settings'
+      ? 'Save Household Details'
       : 'Save Household';
 
   // True while the household is being saved on the server.
   bool _isSaving = false;
+  String? _saveError;
+  bool _meterLocked = false;
 
   @override
   void dispose() {
@@ -66,7 +72,7 @@ class _AddHouseholdScreenState extends State<AddHouseholdScreen> {
     _meterCtrl.dispose();
     _streetCtrl.dispose();
     _cityCtrl.dispose();
-    _occupantsCtrl.dispose();
+    _appliancesCtrl.dispose();
     _billingDayCtrl.dispose();
     super.dispose();
   }
@@ -80,35 +86,47 @@ class _AddHouseholdScreenState extends State<AddHouseholdScreen> {
     if (_isSaving) return;
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
-    setState(() => _isSaving = true);
+    setState(() {
+      _isSaving = true;
+      _saveError = null;
+    });
 
     try {
-      final billingDay = int.parse(_billingDayCtrl.text.trim());
+      final applianceCount = int.tryParse(_appliancesCtrl.text.trim());
       final household = await (_isEditing
-          ? ApiService.updateHouseholdBilling(
-              householdId: widget.editBillingFor!.id!,
+          ? ApiService.updateHouseholdDetails(
+              householdId: widget.editDetailsFor!.id!,
+              meterNumber: _meterCtrl.text.trim(),
               electricityProvider: _providerCode!,
-              billingCycleDay: billingDay,
+              numberOfAppliances: applianceCount,
             )
           : ApiService.createHousehold(
               householdName: _nameCtrl.text.trim(),
               address: '${_streetCtrl.text.trim()}, ${_cityCtrl.text.trim()}',
               meterNumber: _meterCtrl.text.trim(),
-              occupants: int.parse(_occupantsCtrl.text.trim()),
+              numberOfAppliances: applianceCount!,
               electricityProvider: _providerCode!,
-              billingCycleDay: billingDay,
+              billingCycleDay: int.parse(_billingDayCtrl.text.trim()),
             ));
       if (!mounted) return;
       Navigator.of(context).pop(household);
     } on ApiException catch (e) {
       // Friendly message. The user stays on the form to fix it.
       if (!mounted) return;
-      setState(() => _isSaving = false);
-      showTemporaryMessage(context, e.message);
+      setState(() {
+        _isSaving = false;
+        _saveError = e.message;
+        if (e.code == 'METER_HAS_READING_HISTORY') {
+          _meterLocked = true;
+          _meterCtrl.text = widget.editDetailsFor?.meterNumber?.trim() ?? '';
+        }
+      });
     } catch (_) {
       if (!mounted) return;
-      setState(() => _isSaving = false);
-      showTemporaryMessage(context, 'Something went wrong. Please try again.');
+      setState(() {
+        _isSaving = false;
+        _saveError = 'Something went wrong. Please try again.';
+      });
     }
   }
 
@@ -186,7 +204,7 @@ class _AddHouseholdScreenState extends State<AddHouseholdScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          _isEditing ? 'Edit Billing Settings' : 'Add Household',
+          _isEditing ? 'Edit Household Details' : 'Add Household',
           style: TextStyle(
             color: LandingColors.textPrimary,
             fontSize: AppText.pageTitle,
@@ -197,7 +215,7 @@ class _AddHouseholdScreenState extends State<AddHouseholdScreen> {
         const SizedBox(height: 6),
         Text(
           _isEditing
-              ? 'Use the provider and billing cycle day from your electricity bill.'
+              ? 'Update the meter number, appliance count, and electricity provider.'
               : 'Enter the details of the household you want to track.',
           style: TextStyle(
             color: LandingColors.textSecondary,
@@ -223,34 +241,52 @@ class _AddHouseholdScreenState extends State<AddHouseholdScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (_isEditing)
-                _fieldRow(twoCol, _providerField(), _billingDayField())
-              else ...[
+              if (_saveError case final error?) ...[
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    error,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
+              if (_isEditing) ...[
+                _meterField(),
+                const SizedBox(height: 16),
+                _fieldRow(twoCol, _appliancesField(), _providerField()),
+                const SizedBox(height: 16),
+                InputDecorator(
+                  decoration: const InputDecoration(
+                    labelText: 'Billing Cycle Day',
+                    helperText: 'Managed by the administrator',
+                    prefixIcon: Icon(AppIcons.billingCalendar),
+                  ),
+                  child: Text(
+                    widget.editDetailsFor?.billingCycleDay?.toString() ??
+                        'Not set',
+                  ),
+                ),
+              ] else ...[
                 _field(
                   controller: _nameCtrl,
                   label: 'Household Name',
                   hint: 'e.g. Family Home',
-                  icon: Icons.home_outlined,
+                  icon: AppIcons.home,
                   capitalization: TextCapitalization.words,
                   validator: _validateName,
                 ),
                 const SizedBox(height: 16),
-                _field(
-                  controller: _meterCtrl,
-                  label: 'Meter Number',
-                  hint: 'e.g. MTR-000010',
-                  helper: 'The number printed on your electric meter',
-                  icon: Icons.speed_outlined,
-                  capitalization: TextCapitalization.characters,
-                  validator: _validateMeterNumber,
-                ),
+                _meterField(),
                 const SizedBox(height: 16),
                 _fieldRow(
                   twoCol,
                   _field(
                     controller: _streetCtrl,
                     label: 'Street / Barangay',
-                    icon: Icons.signpost_outlined,
+                    icon: AppIcons.street,
                     capitalization: TextCapitalization.words,
                     validator: (v) =>
                         _validateAddressPart(v, 'Street / Barangay'),
@@ -258,30 +294,14 @@ class _AddHouseholdScreenState extends State<AddHouseholdScreen> {
                   _field(
                     controller: _cityCtrl,
                     label: 'City / Municipality',
-                    icon: Icons.location_city_outlined,
+                    icon: AppIcons.city,
                     capitalization: TextCapitalization.words,
                     validator: (v) =>
                         _validateAddressPart(v, 'City / Municipality'),
                   ),
                 ),
                 const SizedBox(height: 16),
-                _fieldRow(
-                  twoCol,
-                  _field(
-                    controller: _occupantsCtrl,
-                    label: 'Number of Occupants',
-                    icon: Icons.people_outline_rounded,
-                    keyboardType: TextInputType.number,
-                    formatters: [FilteringTextInputFormatter.digitsOnly],
-                    validator: (v) => _validateWholeNumber(
-                      v,
-                      label: 'Number of occupants',
-                      min: 1,
-                      max: 50,
-                    ),
-                  ),
-                  _providerField(),
-                ),
+                _fieldRow(twoCol, _appliancesField(), _providerField()),
                 const SizedBox(height: 16),
                 _fieldRow(
                   twoCol,
@@ -291,7 +311,7 @@ class _AddHouseholdScreenState extends State<AddHouseholdScreen> {
                       helperText: 'Managed by the administrator',
                       helperMaxLines: 2,
                       prefixIcon: Icon(
-                        Icons.payments_outlined,
+                        AppIcons.payment,
                         size: 18,
                         color: LandingColors.textSecondary,
                       ),
@@ -335,6 +355,40 @@ class _AddHouseholdScreenState extends State<AddHouseholdScreen> {
     );
   }
 
+  Widget _meterField() => _field(
+    controller: _meterCtrl,
+    label: 'Meter Number',
+    hint: 'e.g. MTR-000010',
+    helper: _meterLocked
+        ? 'Meter number is locked because readings exist'
+        : 'The number printed on your electric meter',
+    icon: AppIcons.meter,
+    capitalization: TextCapitalization.characters,
+    validator: _validateMeterNumber,
+    readOnly: _meterLocked,
+  );
+
+  Widget _appliancesField() => _field(
+    controller: _appliancesCtrl,
+    label: 'Number of Appliances',
+    hint: _isEditing && widget.editDetailsFor?.numberOfAppliances == null
+        ? 'Unknown'
+        : null,
+    helper: _isEditing ? 'Leave blank to keep the saved count' : null,
+    icon: AppIcons.provider,
+    keyboardType: TextInputType.number,
+    validator: (value) {
+      final text = value?.trim() ?? '';
+      if (text.isEmpty && _isEditing) return null;
+      return _validateWholeNumber(
+        text,
+        label: 'Number of appliances',
+        min: 1,
+        max: 2147483647,
+      );
+    },
+  );
+
   Widget _providerField() {
     final existingProvider = _existingProvider;
     return DropdownButtonFormField<String>(
@@ -345,7 +399,7 @@ class _AddHouseholdScreenState extends State<AddHouseholdScreen> {
       decoration: InputDecoration(
         labelText: 'Electricity Provider',
         prefixIcon: Icon(
-          Icons.bolt_rounded,
+          AppIcons.electricity,
           size: 18,
           color: LandingColors.textSecondary,
         ),
@@ -375,7 +429,7 @@ class _AddHouseholdScreenState extends State<AddHouseholdScreen> {
     label: 'Billing Cycle Day',
     hint: '1 to 31',
     helper: 'Day of the month (1–31)',
-    icon: Icons.event_outlined,
+    icon: AppIcons.billingCalendar,
     keyboardType: TextInputType.number,
     formatters: [FilteringTextInputFormatter.digitsOnly],
     last: true,
@@ -417,11 +471,13 @@ class _AddHouseholdScreenState extends State<AddHouseholdScreen> {
     List<TextInputFormatter>? formatters,
     TextCapitalization capitalization = TextCapitalization.none,
     bool last = false,
+    bool readOnly = false,
   }) {
     return TextFormField(
       controller: controller,
       validator: validator,
       enabled: !_isSaving,
+      readOnly: readOnly,
       keyboardType: keyboardType,
       inputFormatters: formatters,
       textCapitalization: capitalization,
@@ -461,7 +517,9 @@ String? _validateName(String? value) {
 String? _validateMeterNumber(String? value) {
   final required = _validateRequired(value, 'Meter number');
   if (required != null) return required;
-  if (value!.trim().length > 30) return 'Use 30 characters or fewer';
+  final meter = value!.trim();
+  if (meter.runes.length > 30) return 'Use 30 characters or fewer';
+  if (meter.contains('\u0000')) return 'Remove invalid characters';
   return null;
 }
 
@@ -482,9 +540,11 @@ String? _validateWholeNumber(
 }) {
   final text = value?.trim() ?? '';
   if (text.isEmpty) return '$label is required';
-  final number = int.tryParse(text);
-  if (number == null) return 'Enter a whole number';
-  if (number < 1 || number < min || number > max) {
+  final number = int.tryParse(text, radix: 10);
+  if (!RegExp(r'^\d+$').hasMatch(text) || number == null) {
+    return 'Enter a whole number';
+  }
+  if (number < min || number > max) {
     return 'Enter a number from $min to $max';
   }
   return null;

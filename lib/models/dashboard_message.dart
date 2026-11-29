@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_icons.dart';
+
 /// The kind of message. Each kind gets its own small icon and label.
 enum MessageCategory {
   billReminder,
@@ -14,17 +16,17 @@ extension MessageCategoryInfo on MessageCategory {
   IconData get icon {
     switch (this) {
       case MessageCategory.billReminder:
-        return Icons.receipt_long_outlined;
+        return AppIcons.receipt;
       case MessageCategory.meterReading:
-        return Icons.speed_outlined;
+        return AppIcons.meter;
       case MessageCategory.savingTip:
-        return Icons.lightbulb_outline_rounded;
+        return AppIcons.idea;
       case MessageCategory.providerAdvisory:
-        return Icons.campaign_outlined;
+        return AppIcons.announcement;
       case MessageCategory.consumption:
-        return Icons.bolt_outlined;
+        return AppIcons.electricity;
       case MessageCategory.system:
-        return Icons.info_outline_rounded;
+        return AppIcons.info;
     }
   }
 

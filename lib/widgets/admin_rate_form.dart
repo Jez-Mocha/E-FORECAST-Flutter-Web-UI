@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/electricity_provider.dart';
 import '../services/api_service.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_tokens.dart';
 import '../theme/landing_colors.dart';
 import 'app_message.dart';
@@ -24,10 +25,12 @@ class _AdminRateFormState extends State<AdminRateForm> {
   final _form = GlobalKey<FormState>();
   final _rate = TextEditingController();
   final _date = TextEditingController();
+  final _end = TextEditingController();
   final _source = TextEditingController();
   final _remarks = TextEditingController();
   String? _provider;
   DateTime? _effectiveDate;
+  DateTime? _periodEnd;
   bool _saving = false;
   String? _error;
 
@@ -35,23 +38,38 @@ class _AdminRateFormState extends State<AdminRateForm> {
   void dispose() {
     _rate.dispose();
     _date.dispose();
+    _end.dispose();
     _source.dispose();
     _remarks.dispose();
     super.dispose();
   }
 
-  Future<void> _pickDate() async {
+  Future<void> _pickDate({bool end = false}) async {
     final picked = await showDatePicker(
       context: context,
-      initialDate: _effectiveDate ?? DateTime.now(),
-      firstDate: DateTime(1),
+      initialDate:
+          (end ? _periodEnd ?? _effectiveDate : _effectiveDate) ??
+          DateTime.now(),
+      firstDate: end ? _effectiveDate ?? DateTime(1900) : DateTime(1900),
       lastDate: DateTime(9999, 12, 31),
-      helpText: 'Select the provider’s effective date',
+      helpText: end
+          ? 'Select billing period end'
+          : 'Select billing period start',
     );
     if (!mounted || picked == null) return;
+    final label = MaterialLocalizations.of(context).formatShortDate(picked);
     setState(() {
-      _effectiveDate = picked;
-      _date.text = MaterialLocalizations.of(context).formatShortDate(picked);
+      if (end) {
+        _periodEnd = picked;
+        _end.text = label;
+      } else {
+        _effectiveDate = picked;
+        _date.text = label;
+        if (_periodEnd?.isBefore(picked) ?? false) {
+          _periodEnd = null;
+          _end.clear();
+        }
+      }
     });
   }
 
@@ -67,6 +85,7 @@ class _AdminRateFormState extends State<AdminRateForm> {
         provider: _provider!,
         ratePerKwh: double.parse(_rate.text.trim()),
         effectiveDate: _effectiveDate!,
+        billingPeriodEnd: _periodEnd!,
         sourceUrl: _source.text,
         remarks: _remarks.text,
       );
@@ -75,8 +94,10 @@ class _AdminRateFormState extends State<AdminRateForm> {
         _form.currentState?.reset();
         _provider = null;
         _effectiveDate = null;
+        _periodEnd = null;
         _rate.clear();
         _date.clear();
+        _end.clear();
         _source.clear();
         _remarks.clear();
         _saving = false;
@@ -107,13 +128,14 @@ class _AdminRateFormState extends State<AdminRateForm> {
 
   String? _validateSource(String? input) {
     final text = input?.trim() ?? '';
-    if (text.isEmpty) return null;
+    if (text.isEmpty) return 'Enter the official publication URL.';
     final url = Uri.tryParse(text);
     if (text.length > 1000 ||
         url == null ||
-        (url.scheme != 'http' && url.scheme != 'https') ||
+        url.scheme != 'https' ||
+        url.userInfo.isNotEmpty ||
         url.host.isEmpty) {
-      return 'Enter an HTTP or HTTPS source URL of up to 1,000 characters.';
+      return 'Enter an HTTPS source URL of up to 1,000 characters.';
     }
     return null;
   }
@@ -137,7 +159,7 @@ class _AdminRateFormState extends State<AdminRateForm> {
           LayoutBuilder(
             builder: (context, constraints) {
               final width = constraints.maxWidth >= 720
-                  ? (constraints.maxWidth - AppSpacing.md * 2) / 3
+                  ? (constraints.maxWidth - AppSpacing.md) / 2
                   : constraints.maxWidth;
               return Wrap(
                 spacing: AppSpacing.md,
@@ -189,11 +211,26 @@ class _AdminRateFormState extends State<AdminRateForm> {
                       readOnly: true,
                       onTap: _saving ? null : _pickDate,
                       decoration: const InputDecoration(
-                        labelText: 'Effective Date',
-                        suffixIcon: Icon(Icons.calendar_month_outlined),
+                        labelText: 'Billing Period Start',
+                        suffixIcon: Icon(AppIcons.calendar),
                       ),
                       validator: (_) => _effectiveDate == null
-                          ? 'Choose the effective date.'
+                          ? 'Choose the billing period start.'
+                          : null,
+                    ),
+                  ),
+                  SizedBox(
+                    width: width,
+                    child: TextFormField(
+                      controller: _end,
+                      readOnly: true,
+                      onTap: _saving ? null : () => _pickDate(end: true),
+                      decoration: const InputDecoration(
+                        labelText: 'Billing Period End',
+                        suffixIcon: Icon(AppIcons.calendar),
+                      ),
+                      validator: (_) => _periodEnd == null
+                          ? 'Choose the billing period end.'
                           : null,
                     ),
                   ),
@@ -206,9 +243,7 @@ class _AdminRateFormState extends State<AdminRateForm> {
             controller: _source,
             readOnly: _saving,
             keyboardType: TextInputType.url,
-            decoration: const InputDecoration(
-              labelText: 'Official Source URL (optional)',
-            ),
+            decoration: const InputDecoration(labelText: 'Official Source URL'),
             validator: _validateSource,
           ),
           const SizedBox(height: AppSpacing.md),

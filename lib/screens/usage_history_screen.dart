@@ -10,12 +10,15 @@ import '../landing/landing_widgets.dart'
 import '../models/consumption_record.dart';
 import '../models/household.dart';
 import '../services/api_service.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_tokens.dart';
 import '../theme/landing_colors.dart';
 import '../widgets/app_back_link.dart';
 import '../widgets/app_message.dart';
 import '../widgets/app_top_bar.dart';
+import '../widgets/app_components.dart' show AppPillTabs;
+import '../widgets/monthly_usage_panel.dart';
 
 /// Usage History.
 /// Shows every saved meter reading for one household, newest first, with a
@@ -41,6 +44,9 @@ class _UsageHistoryScreenState extends State<UsageHistoryScreen> {
 
   // A friendly message if the last load failed. Null when there is no error.
   String? _errorMessage;
+
+  bool _showMonthly = false;
+  int _monthlyRevision = 0;
 
   @override
   void initState() {
@@ -104,6 +110,11 @@ class _UsageHistoryScreenState extends State<UsageHistoryScreen> {
 
   /// Refresh button: loads the readings again and tells the user when done.
   Future<void> _refresh() async {
+    if (_showMonthly) {
+      setState(() => _monthlyRevision++);
+      return;
+    }
+
     await _reload();
 
     if (!mounted) return;
@@ -145,8 +156,18 @@ class _UsageHistoryScreenState extends State<UsageHistoryScreen> {
                         ),
                         const SizedBox(height: AppSpacing.md),
                         _buildHeader(),
+                        if (widget.household.id != null) ...[
+                          const SizedBox(height: AppSpacing.lg),
+                          _sourceTabs(),
+                        ],
                         const SizedBox(height: AppSpacing.xl),
-                        _buildBody(),
+                        if (_showMonthly)
+                          MonthlyUsagePanel(
+                            key: ValueKey(_monthlyRevision),
+                            householdId: widget.household.id!,
+                          )
+                        else
+                          _buildBody(),
                       ],
                     ),
                   ),
@@ -158,6 +179,12 @@ class _UsageHistoryScreenState extends State<UsageHistoryScreen> {
       ),
     );
   }
+
+  Widget _sourceTabs() => AppPillTabs(
+    labels: const ['Meter Readings', 'Billed Monthly Usage'],
+    selected: _showMonthly ? 1 : 0,
+    onChanged: (index) => setState(() => _showMonthly = index == 1),
+  );
 
   /// Title, short description and the Refresh button.
   Widget _buildHeader() {
@@ -181,8 +208,9 @@ class _UsageHistoryScreenState extends State<UsageHistoryScreen> {
               ),
               const SizedBox(height: 6),
               Text(
-                'Saved meter readings for ${widget.household.name}, '
-                'newest first.',
+                _showMonthly
+                    ? 'Saved electricity bills for ${widget.household.name}, newest first.'
+                    : 'Saved meter readings for ${widget.household.name}, newest first.',
                 style: TextStyle(
                   color: LandingColors.textSecondary,
                   fontSize: AppText.body,
@@ -196,8 +224,8 @@ class _UsageHistoryScreenState extends State<UsageHistoryScreen> {
         if (hasServerId) ...[
           const SizedBox(width: AppSpacing.lg),
           LandingSecondaryButton(
-            label: _isLoading ? 'Loading…' : 'Refresh',
-            onPressed: _isLoading ? () {} : _refresh,
+            label: !_showMonthly && _isLoading ? 'Loading…' : 'Refresh',
+            onPressed: !_showMonthly && _isLoading ? null : _refresh,
           ),
         ],
       ],
@@ -208,7 +236,7 @@ class _UsageHistoryScreenState extends State<UsageHistoryScreen> {
   Widget _buildBody() {
     if (widget.household.id == null) {
       return _buildStateCard(
-        icon: Icons.cloud_off_outlined,
+        icon: AppIcons.offline,
         title: 'Not saved on the server yet',
         message:
             'This household is not saved on the server yet, so there is no '
@@ -226,7 +254,7 @@ class _UsageHistoryScreenState extends State<UsageHistoryScreen> {
 
     if (_errorMessage != null) {
       return _buildStateCard(
-        icon: Icons.error_outline_rounded,
+        icon: AppIcons.error,
         title: 'Could not load usage history',
         message: _errorMessage!,
         action: LandingPrimaryButton(
@@ -239,7 +267,7 @@ class _UsageHistoryScreenState extends State<UsageHistoryScreen> {
 
     if (_records.isEmpty) {
       return _buildStateCard(
-        icon: Icons.history_rounded,
+        icon: AppIcons.history,
         title: 'No readings yet',
         message:
             'Readings you record for this household will show up here. '

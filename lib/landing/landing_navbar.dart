@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_icons.dart';
 import '../theme/app_effects.dart';
 import '../theme/landing_colors.dart';
 import 'landing_widgets.dart';
@@ -108,7 +109,7 @@ class LandingNavbar extends StatelessWidget {
     return PopupMenuButton<String>(
       tooltip: 'Menu',
       icon: Icon(
-        Icons.menu_rounded,
+        AppIcons.menu,
         color: LandingColors.textPrimary,
         size: 24,
       ),

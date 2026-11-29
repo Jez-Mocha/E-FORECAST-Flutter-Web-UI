@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../landing/landing_widgets.dart' show LandingLogo;
+import '../theme/app_icons.dart';
 import '../theme/app_effects.dart';
 import '../theme/app_tokens.dart';
 import '../theme/landing_colors.dart';
@@ -45,39 +46,61 @@ class DashboardSidebar extends StatelessWidget {
               ),
 
               // ── Navigation + Electricity Rates ─────────────────────────
-              // Scrolls only if the browser window is very short.
               Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const _GroupLabel('MENU'),
-                      const AppNavItem(
-                        icon: Icons.home_work_outlined,
-                        label: 'My Households',
-                        selected: true,
-                      ),
-                      const SizedBox(height: 4),
-                      AppNavItem(
-                        icon: Icons.add_rounded,
-                        label: 'Add Household',
-                        onTap: onAddHousehold,
-                      ),
-                      const _GroupLabel('ELECTRICITY RATES'),
-                      const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 6),
+                child: CustomScrollView(
+                  slivers: [
+                    SliverPadding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      sliver: SliverToBoxAdapter(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            _RatesHeading(),
-                            SizedBox(height: 16),
-                            RateCarousel(),
+                            const _GroupLabel('MENU'),
+                            const AppNavItem(
+                              icon: AppIcons.householdsBold,
+                              label: 'My Households',
+                              selected: true,
+                            ),
+                            const SizedBox(height: 4),
+                            AppNavItem(
+                              icon: AppIcons.add,
+                              label: 'Add Household',
+                              onTap: onAddHousehold,
+                            ),
+                            const SizedBox(height: 20),
                           ],
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                    SliverLayoutBuilder(
+                      builder: (context, constraints) {
+                        const bottomPadding = 20.0;
+                        final remaining =
+                            constraints.viewportMainAxisExtent -
+                            constraints.precedingScrollExtent -
+                            bottomPadding;
+                        return SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(
+                            20,
+                            0,
+                            20,
+                            bottomPadding,
+                          ),
+                          sliver: SliverToBoxAdapter(
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                minHeight: remaining.clamp(
+                                  0.0,
+                                  double.infinity,
+                                ),
+                              ),
+                              child: const RateCarousel(),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -107,43 +130,6 @@ class _GroupLabel extends StatelessWidget {
           letterSpacing: 1,
         ),
       ),
-    );
-  }
-}
-
-/// "Electricity Rates" title with a short description.
-class _RatesHeading extends StatelessWidget {
-  const _RatesHeading();
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Icon(Icons.bolt_rounded, size: 18, color: LandingColors.primary),
-            const SizedBox(width: 6),
-            Text(
-              'Electricity Rates',
-              style: TextStyle(
-                color: LandingColors.textPrimary,
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        Text(
-          'Residential rates per kWh from nearby electricity companies.',
-          style: TextStyle(
-            color: LandingColors.textSecondary,
-            fontSize: 12,
-            height: 1.45,
-          ),
-        ),
-      ],
     );
   }
 }

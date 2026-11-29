@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/auth_session.dart';
 import '../services/api_service.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_colors.dart'; // only for status colors (error / success)
 import '../theme/app_effects.dart';
 import '../theme/landing_colors.dart';
@@ -138,8 +139,8 @@ class _LoginScreenState extends State<LoginScreen>
           children: [
             Icon(
               isError
-                  ? Icons.error_outline_rounded
-                  : Icons.check_circle_rounded,
+                  ? AppIcons.error
+                  : AppIcons.successBold,
               color: isError ? AppColors.rose : AppColors.emerald,
               size: 20,
             ),
@@ -376,12 +377,12 @@ class _LoginScreenState extends State<LoginScreen>
                   ),
                 ),
                 const SizedBox(height: 28),
-                _brandPoint(Icons.edit_note_rounded, 'Record meter readings'),
+                _brandPoint(AppIcons.recordReading, 'Record meter readings'),
                 const SizedBox(height: 14),
-                _brandPoint(Icons.show_chart_rounded, 'Monitor usage history'),
+                _brandPoint(AppIcons.usage, 'Monitor usage history'),
                 const SizedBox(height: 14),
                 _brandPoint(
-                  Icons.auto_graph_rounded,
+                  AppIcons.forecast,
                   'Forecast consumption and estimate bills',
                 ),
                 const Spacer(),
@@ -615,7 +616,7 @@ class _LoginScreenState extends State<LoginScreen>
           controller: _signInIdentifierCtrl,
           label: 'Email or Username',
           hint: 'Enter your email or username',
-          icon: Icons.mail_outline_rounded,
+          icon: AppIcons.email,
           keyboardType: TextInputType.emailAddress,
         ),
         const SizedBox(height: 14),
@@ -649,14 +650,14 @@ class _LoginScreenState extends State<LoginScreen>
           controller: _regUsernameCtrl,
           label: 'Username',
           hint: 'Enter a username',
-          icon: Icons.person_outline_rounded,
+          icon: AppIcons.profile,
         ),
         const SizedBox(height: 14),
         _buildField(
           controller: _regEmailCtrl,
           label: 'Email Address',
           hint: 'you@gmail.com',
-          icon: Icons.mail_outline_rounded,
+          icon: AppIcons.email,
           keyboardType: TextInputType.emailAddress,
         ),
         const SizedBox(height: 14),
@@ -734,13 +735,13 @@ class _LoginScreenState extends State<LoginScreen>
       decoration: InputDecoration(
         labelText: label,
         prefixIcon: Icon(
-          Icons.lock_outline_rounded,
+          AppIcons.lock,
           size: 18,
           color: LandingColors.textSecondary,
         ),
         suffixIcon: IconButton(
           icon: Icon(
-            obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+            obscure ? AppIcons.showPassword : AppIcons.hidePassword,
             size: 18,
             color: LandingColors.textSecondary,
           ),

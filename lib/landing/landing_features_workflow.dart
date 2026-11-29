@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_icons.dart';
 import '../theme/app_effects.dart';
 import '../theme/landing_colors.dart';
 import 'landing_widgets.dart';
@@ -14,25 +15,25 @@ class _Feature {
 
 List<_Feature> _features() => [
   _Feature(
-    Icons.edit_note_rounded,
+    AppIcons.recordReadingBold,
     'Record Consumption',
     'Record previous and current electricity meter readings and calculate your household\'s electricity consumption.',
     LandingColors.primary,
   ),
   _Feature(
-    Icons.show_chart_rounded,
+    AppIcons.usageBold,
     'Usage Monitoring',
     'Track household electricity usage, review historical records, and understand consumption trends through clear visualizations.',
     LandingColors.primary,
   ),
   _Feature(
-    Icons.auto_graph_rounded,
+    AppIcons.forecastBold,
     'XGBoost Forecasting',
     'Use an XGBoost-based machine learning model to forecast future household electricity consumption.',
     LandingColors.purple,
   ),
   _Feature(
-    Icons.receipt_long_rounded,
+    AppIcons.billBold,
     'Estimated Electricity Bill',
     'View an estimated electricity bill based on forecast consumption and the system\'s configured billing logic.',
     LandingColors.orange,
@@ -173,28 +174,28 @@ List<_Step> _steps() => [
     '01',
     'Record',
     'Users enter their previous and current electricity meter readings.',
-    Icons.edit_note_rounded,
+    AppIcons.recordReadingBold,
     LandingColors.primary,
   ),
   _Step(
     '02',
     'Calculate',
     'The system determines the recorded consumption from the difference between the meter readings.',
-    Icons.calculate_rounded,
+    AppIcons.calculatorBold,
     LandingColors.primary,
   ),
   _Step(
     '03',
     'Forecast',
     'The XGBoost machine learning model forecasts future electricity consumption using the data available to the system.',
-    Icons.auto_graph_rounded,
+    AppIcons.forecastBold,
     LandingColors.purple,
   ),
   _Step(
     '04',
     'Estimate',
     'Users view forecast consumption and an estimated electricity bill.',
-    Icons.receipt_long_rounded,
+    AppIcons.billBold,
     LandingColors.orange,
   ),
 ];

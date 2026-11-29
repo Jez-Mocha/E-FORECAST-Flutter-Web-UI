@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../theme/app_icons.dart';
 import '../theme/app_effects.dart';
 import '../theme/landing_colors.dart';
 import 'landing_widgets.dart';
@@ -70,7 +71,7 @@ class _HeroCopy extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.bolt_rounded, size: 16, color: LandingColors.primary),
+              Icon(AppIcons.electricity, size: 16, color: LandingColors.primary),
               const SizedBox(width: 6),
               Text(
                 'AI-Powered Energy Forecasting',
@@ -155,7 +156,7 @@ class _HeroPoint extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Icon(
-          Icons.check_circle_rounded,
+          AppIcons.successBold,
           size: 18,
           color: LandingColors.secondary,
         ),
@@ -304,7 +305,7 @@ class _EnergyIllustrationState extends State<_EnergyIllustration>
       case 0:
         return _entry(
           (t) => _PanelFrame(
-            icon: Icons.show_chart_rounded,
+            icon: AppIcons.usage,
             title: 'Consumption Monitoring',
             color: LandingColors.primary,
             child: Row(
@@ -331,7 +332,7 @@ class _EnergyIllustrationState extends State<_EnergyIllustration>
       case 1:
         return _entry(
           (t) => _PanelFrame(
-            icon: Icons.auto_graph_rounded,
+            icon: AppIcons.forecast,
             title: 'XGBoost Forecasting',
             color: LandingColors.purple,
             child: Row(
@@ -379,7 +380,7 @@ class _EnergyIllustrationState extends State<_EnergyIllustration>
       case 2:
         return _entry(
           (t) => _PanelFrame(
-            icon: Icons.receipt_long_rounded,
+            icon: AppIcons.receipt,
             title: 'Estimated Electricity Bill',
             color: LandingColors.orange,
             child: Row(
@@ -406,7 +407,7 @@ class _EnergyIllustrationState extends State<_EnergyIllustration>
       default:
         return _entry(
           (t) => _PanelFrame(
-            icon: Icons.history_rounded,
+            icon: AppIcons.history,
             title: 'Recording & History',
             color: LandingColors.primary,
             child: Row(
@@ -427,7 +428,7 @@ class _EnergyIllustrationState extends State<_EnergyIllustration>
                       ),
                     ),
                     child: Icon(
-                      Icons.speed_rounded,
+                      AppIcons.meterBold,
                       color: LandingColors.primary,
                       size: 28,
                     ),
@@ -512,7 +513,7 @@ class _EnergyIllustrationState extends State<_EnergyIllustration>
                     children: [
                       Row(
                         children: [
-                          _Badge(Icons.bolt_rounded, LandingColors.primary, 40),
+                          _Badge(AppIcons.electricity, LandingColors.primary, 40),
                           const SizedBox(width: 12),
                           Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -567,7 +568,7 @@ class _EnergyIllustrationState extends State<_EnergyIllustration>
                           Expanded(
                             child: _tile(
                               0,
-                              Icons.bar_chart_rounded,
+                              AppIcons.barChart,
                               'Monitoring',
                               LandingColors.primary,
                             ),
@@ -576,7 +577,7 @@ class _EnergyIllustrationState extends State<_EnergyIllustration>
                           Expanded(
                             child: _tile(
                               1,
-                              Icons.auto_graph_rounded,
+                              AppIcons.forecast,
                               'Forecast',
                               LandingColors.purple,
                             ),
@@ -585,7 +586,7 @@ class _EnergyIllustrationState extends State<_EnergyIllustration>
                           Expanded(
                             child: _tile(
                               2,
-                              Icons.receipt_long_rounded,
+                              AppIcons.receipt,
                               'Bill',
                               LandingColors.orange,
                             ),
@@ -594,7 +595,7 @@ class _EnergyIllustrationState extends State<_EnergyIllustration>
                           Expanded(
                             child: _tile(
                               3,
-                              Icons.history_rounded,
+                              AppIcons.history,
                               'History',
                               LandingColors.primary,
                             ),
@@ -629,7 +630,7 @@ class _EnergyIllustrationState extends State<_EnergyIllustration>
                       ],
                     ),
                     child: const Icon(
-                      Icons.bolt_rounded,
+                      AppIcons.electricity,
                       color: Colors.white,
                       size: 28,
                     ),
@@ -653,7 +654,7 @@ class _EnergyIllustrationState extends State<_EnergyIllustration>
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
-                          Icons.info_outline_rounded,
+                          AppIcons.info,
                           size: 14,
                           color: LandingColors.textSecondary,
                         ),
