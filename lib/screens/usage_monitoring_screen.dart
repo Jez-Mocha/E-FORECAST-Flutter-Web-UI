@@ -13,6 +13,7 @@ import '../models/consumption_record.dart';
 import '../models/household.dart';
 import '../models/usage_summary.dart';
 import '../services/api_service.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_tokens.dart';
 import '../theme/landing_colors.dart';
@@ -352,7 +353,7 @@ class _UsageMonitoringScreenState extends State<UsageMonitoringScreen> {
   Widget _buildBody() {
     if (widget.household.id == null) {
       return _buildStateCard(
-        icon: Icons.cloud_off_outlined,
+        icon: AppIcons.offline,
         title: 'Not saved on the server yet',
         message:
             'This household is not saved on the server yet, so there is no '
@@ -370,7 +371,7 @@ class _UsageMonitoringScreenState extends State<UsageMonitoringScreen> {
 
     if (_errorMessage != null) {
       return _buildStateCard(
-        icon: Icons.error_outline_rounded,
+        icon: AppIcons.error,
         title: 'Could not load usage',
         message: _errorMessage!,
         action: LandingPrimaryButton(
@@ -385,7 +386,7 @@ class _UsageMonitoringScreenState extends State<UsageMonitoringScreen> {
 
     if (summary == null || _records.isEmpty) {
       return _buildStateCard(
-        icon: Icons.show_chart_rounded,
+        icon: AppIcons.usage,
         title: 'No readings in this period',
         message:
             'No readings were saved from ${_fullDate(_rangeStart)} to '

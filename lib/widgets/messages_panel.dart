@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../landing/landing_widgets.dart' show LandingCard, SampleDataChip;
 import '../models/dashboard_message.dart';
+import '../theme/app_icons.dart';
 import '../theme/landing_colors.dart';
 
 /// Wide "Messages" panel for the dashboard.
@@ -60,7 +61,7 @@ class _PanelHeader extends StatelessWidget {
       child: Row(
         children: [
           Icon(
-            Icons.mail_outline_rounded,
+            AppIcons.email,
             size: 20,
             color: LandingColors.primary,
           ),

@@ -107,6 +107,10 @@ class ApiService {
   static Future<List<Map<String, dynamic>>> getHouseholds() =>
       _getList('/api/households', 'households');
 
+  static Future<void> deleteHousehold(int householdId) async {
+    await _request('/api/households/$householdId', method: 'DELETE');
+  }
+
   static Future<Household> createHousehold({
     required String householdName,
     required String address,
@@ -459,6 +463,7 @@ class ApiService {
     try {
       response = await (switch (method) {
         'PUT' => http.put(uri, headers: headers, body: payload),
+        'DELETE' => http.delete(uri, headers: headers),
         _ when payload != null => http.post(
           uri,
           headers: headers,

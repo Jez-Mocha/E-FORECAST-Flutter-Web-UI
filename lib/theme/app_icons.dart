@@ -1,0 +1,95 @@
+import 'package:flutter/widgets.dart';
+import 'package:iconsax_flutter/iconsax_flutter.dart';
+
+/// Application icon roles. Linear glyphs are used for controls and secondary
+/// actions. Bold glyphs are used for selected navigation, features and success.
+abstract final class AppIcons {
+  // Linear.
+  static const IconData add = Iconsax.add_copy;
+  static const IconData admin = Iconsax.shield_tick_copy;
+  static const IconData announcement = Iconsax.notification_copy;
+  static const IconData apartment = Iconsax.buildings_copy;
+  static const IconData appliances = Iconsax.monitor_copy;
+  static const IconData barChart = Iconsax.chart_copy;
+  static const IconData billingCalendar = Iconsax.calendar_2_copy;
+  static const IconData bungalow = Iconsax.home_2_copy;
+  static const IconData cabin = Iconsax.home_1_copy;
+  static const IconData calculator = Iconsax.calculator_copy;
+  static const IconData calendar = Iconsax.calendar_copy;
+  static const IconData calendarDate = Iconsax.calendar_1_copy;
+  static const IconData check = Iconsax.tick_square_copy;
+  static const IconData chevronDown = Iconsax.arrow_down_1_copy;
+  static const IconData chevronLeft = Iconsax.arrow_left_2_copy;
+  static const IconData chevronRight = Iconsax.arrow_right_3_copy;
+  static const IconData city = Iconsax.building_copy;
+  static const IconData cottage = Iconsax.house_copy;
+  static const IconData dash = Iconsax.minus_copy;
+  static const IconData delete = Iconsax.trash_copy;
+  static const IconData electricity = Iconsax.flash_1_copy;
+  static const IconData email = Iconsax.sms_copy;
+  static const IconData error = Iconsax.danger_copy;
+  static const IconData externalLink = Iconsax.export_3_copy;
+  static const IconData forecast = Iconsax.trend_up_copy;
+  static const IconData forward = Iconsax.arrow_right_1_copy;
+  static const IconData grid = Iconsax.category_copy;
+  static const IconData guide = Iconsax.book_1_copy;
+  static const IconData hidePassword = Iconsax.eye_slash_copy;
+  static const IconData history = Iconsax.clock_copy;
+  static const IconData home = Iconsax.home_copy;
+  static const IconData house = Iconsax.home_wifi_copy;
+  static const IconData households = Iconsax.house_2_copy;
+  static const IconData idea = Iconsax.lamp_on_copy;
+  static const IconData image = Iconsax.gallery_copy;
+  static const IconData info = Iconsax.info_circle_copy;
+  static const IconData insights = Iconsax.graph_copy;
+  static const IconData launch = Iconsax.send_2_copy;
+  static const IconData learn = Iconsax.teacher_copy;
+  static const IconData location = Iconsax.location_copy;
+  static const IconData lock = Iconsax.lock_copy;
+  static const IconData manageAccount = Iconsax.user_edit_copy;
+  static const IconData menu = Iconsax.menu_1_copy;
+  static const IconData meter = Iconsax.speedometer_copy;
+  static const IconData moon = Iconsax.moon_copy;
+  static const IconData offline = Iconsax.cloud_cross_copy;
+  static const IconData otherHouses = Iconsax.safe_home_copy;
+  static const IconData palette = Iconsax.color_swatch_copy;
+  static const IconData payment = Iconsax.moneys_copy;
+  static const IconData pending = Iconsax.record_circle_copy;
+  static const IconData profile = Iconsax.user_copy;
+  static const IconData provider = Iconsax.electricity_copy;
+  static const IconData receipt = Iconsax.receipt_text_copy;
+  static const IconData recordReading = Iconsax.edit_copy;
+  static const IconData register = Iconsax.user_add_copy;
+  static const IconData remove = Iconsax.minus_cirlce_copy;
+  static const IconData residences = Iconsax.buildings_2_copy;
+  static const IconData scanBill = Iconsax.scanning_copy;
+  static const IconData showPassword = Iconsax.eye_copy;
+  static const IconData signIn = Iconsax.login_copy;
+  static const IconData signOut = Iconsax.logout_copy;
+  static const IconData street = Iconsax.routing_copy;
+  static const IconData success = Iconsax.tick_circle_copy;
+  static const IconData sun = Iconsax.sun_1_copy;
+  static const IconData trendDown = Iconsax.trend_down_copy;
+  static const IconData usage = Iconsax.activity_copy;
+  static const IconData users = Iconsax.profile_2user_copy;
+  static const IconData verified = Iconsax.verify_copy;
+  static const IconData villa = Iconsax.building_3_copy;
+
+  // Bold.
+  static const IconData analyticsBold = Iconsax.chart_21;
+  static const IconData billBold = Iconsax.receipt_text;
+  static const IconData calculatorBold = Iconsax.calculator;
+  static const IconData cashBold = Iconsax.wallet_money;
+  static const IconData forecastBold = Iconsax.trend_up;
+  static const IconData historicalBold = Iconsax.calendar;
+  static const IconData historyBold = Iconsax.clock;
+  static const IconData homeBold = Iconsax.home;
+  static const IconData householdsBold = Iconsax.house_2;
+  static const IconData meterBold = Iconsax.speedometer;
+  static const IconData modelBold = Iconsax.cpu;
+  static const IconData powerBold = Iconsax.flash_1;
+  static const IconData recordReadingBold = Iconsax.edit;
+  static const IconData successBold = Iconsax.tick_circle;
+  static const IconData sustainabilityBold = Iconsax.tree;
+  static const IconData usageBold = Iconsax.activity;
+}

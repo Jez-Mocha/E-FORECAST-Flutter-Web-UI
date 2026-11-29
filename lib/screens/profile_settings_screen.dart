@@ -4,6 +4,7 @@ import '../landing/landing_widgets.dart'
     show LandingCard, LandingContainer, LandingSecondaryButton;
 import '../models/account_profile.dart';
 import '../services/api_service.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_tokens.dart';
 import '../theme/landing_colors.dart';
@@ -209,7 +210,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
   /// Profile fields stay read-only until the user chooses Edit Profile.
   Widget _buildProfileCard() {
     return _SettingsCard(
-      icon: Icons.person_outline_rounded,
+      icon: AppIcons.profile,
       title: 'Profile',
       child: Form(
         key: _formKey,
@@ -296,7 +297,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
   /// Appearance: the light/dark switch. It saves in this browser only.
   Widget _buildAppearanceCard() {
     return _SettingsCard(
-      icon: Icons.palette_outlined,
+      icon: AppIcons.palette,
       title: 'Appearance',
       child: Row(
         children: [
@@ -335,7 +336,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
   /// Account: Logout.
   Widget _buildAccountCard(BuildContext context) {
     return _SettingsCard(
-      icon: Icons.manage_accounts_outlined,
+      icon: AppIcons.manageAccount,
       title: 'Account',
       child: Row(
         children: [

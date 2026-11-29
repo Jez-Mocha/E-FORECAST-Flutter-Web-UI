@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/electricity_provider.dart';
 import '../services/api_service.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_tokens.dart';
 import '../theme/landing_colors.dart';
 import 'app_message.dart';
@@ -211,7 +212,7 @@ class _AdminRateFormState extends State<AdminRateForm> {
                       onTap: _saving ? null : _pickDate,
                       decoration: const InputDecoration(
                         labelText: 'Billing Period Start',
-                        suffixIcon: Icon(Icons.calendar_month_outlined),
+                        suffixIcon: Icon(AppIcons.calendar),
                       ),
                       validator: (_) => _effectiveDate == null
                           ? 'Choose the billing period start.'
@@ -226,7 +227,7 @@ class _AdminRateFormState extends State<AdminRateForm> {
                       onTap: _saving ? null : () => _pickDate(end: true),
                       decoration: const InputDecoration(
                         labelText: 'Billing Period End',
-                        suffixIcon: Icon(Icons.calendar_month_outlined),
+                        suffixIcon: Icon(AppIcons.calendar),
                       ),
                       validator: (_) => _periodEnd == null
                           ? 'Choose the billing period end.'

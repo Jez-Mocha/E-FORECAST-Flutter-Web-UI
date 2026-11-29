@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../models/billing_data.dart';
 import '../services/api_service.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_effects.dart';
 import '../theme/app_tokens.dart';
 import '../theme/landing_colors.dart';
@@ -182,7 +183,7 @@ class _BillUploadFormState extends State<BillUploadForm> {
               children: [
                 OutlinedButton.icon(
                   onPressed: busy ? null : _chooseImage,
-                  icon: const Icon(Icons.image_outlined),
+                  icon: const Icon(AppIcons.image),
                   label: Text(
                     preview == null ? 'Choose Bill Image' : 'Change Image',
                   ),
@@ -190,7 +191,7 @@ class _BillUploadFormState extends State<BillUploadForm> {
                 if (preview != null && !_reviewing)
                   FilledButton.icon(
                     onPressed: busy ? null : _scan,
-                    icon: const Icon(Icons.document_scanner_outlined),
+                    icon: const Icon(AppIcons.scanBill),
                     label: const Text('Scan Bill'),
                   ),
               ],

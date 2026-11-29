@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../models/billing_data.dart';
 import '../models/household.dart';
 import '../services/api_service.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_effects.dart';
 import '../theme/app_tokens.dart';
 import '../theme/landing_colors.dart';
@@ -392,7 +393,7 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
                             color: LandingColors.onPrimary,
                           ),
                         )
-                      : const Icon(Icons.check_rounded, size: 20),
+                      : const Icon(AppIcons.check, size: 20),
                   label: Text(_isSaving ? 'Saving…' : 'Record Consumption'),
                 ),
               ],
@@ -466,7 +467,7 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
         label: 'Previous meter reading',
         hint: 'e.g. 211.00',
         helper: _previousHelper,
-        icon: Icons.speed_outlined,
+        icon: AppIcons.meter,
         validator: _validatePrevious,
         onChanged: _onPreviousChanged,
         readOnly: _meterHistoryPending || _lastReading != null,
@@ -477,7 +478,7 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
         label: 'Current meter reading',
         hint: 'e.g. 223.50',
         helper: 'The reading on your meter now',
-        icon: Icons.bolt_rounded,
+        icon: AppIcons.electricity,
         validator: _validateCurrent,
         last: true,
       ),
@@ -532,14 +533,14 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
       decoration: InputDecoration(
         labelText: label,
         prefixIcon: Icon(
-          Icons.event_outlined,
+          AppIcons.billingCalendar,
           size: 18,
           color: LandingColors.textSecondary,
         ),
         suffixIcon: onTap == null
             ? null
             : Icon(
-                Icons.calendar_month_outlined,
+                AppIcons.calendar,
                 size: 18,
                 color: LandingColors.primary,
               ),
@@ -578,7 +579,7 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
           child: Row(
             children: [
               Icon(
-                Icons.calculate_outlined,
+                AppIcons.calculator,
                 size: 22,
                 color: ready
                     ? LandingColors.primary
@@ -676,7 +677,7 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
           padding: const EdgeInsets.all(20),
           child: Row(
             children: [
-              const AppIconBadge(icon: Icons.home_rounded, size: 44),
+              const AppIconBadge(icon: AppIcons.homeBold, size: 44),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -899,7 +900,7 @@ class _Tip extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(top: 1),
             child: Icon(
-              Icons.check_circle_outline_rounded,
+              AppIcons.success,
               size: 16,
               color: LandingColors.primary,
             ),
@@ -941,7 +942,7 @@ class _ErrorBanner extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
-            Icons.error_outline_rounded,
+            AppIcons.error,
             size: 18,
             color: LandingColors.danger,
           ),

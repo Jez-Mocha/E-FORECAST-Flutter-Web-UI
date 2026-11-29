@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../theme/app_icons.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
 import 'app_message.dart';
@@ -29,10 +31,12 @@ class RateSourceLink extends StatelessWidget {
     super.key,
     required this.url,
     required this.sourceType,
+    this.chipStyle,
   });
 
   final String? url;
   final String? sourceType;
+  final ButtonStyle? chipStyle;
 
   @override
   Widget build(BuildContext context) {
@@ -43,13 +47,16 @@ class RateSourceLink extends StatelessWidget {
         uri.userInfo.isNotEmpty) {
       return const SizedBox.shrink();
     }
-    return TextButton(
-      style: TextButton.styleFrom(
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        minimumSize: const Size(0, 36),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        alignment: AlignmentDirectional.centerStart,
-      ),
+    final label = rateSourceName(sourceType);
+    final link = TextButton(
+      style:
+          chipStyle ??
+          TextButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            minimumSize: const Size(0, 36),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            alignment: AlignmentDirectional.centerStart,
+          ),
       onPressed: () async {
         final opened = await UrlLauncherPlatform.instance.launchUrl(
           uri.toString(),
@@ -59,15 +66,31 @@ class RateSourceLink extends StatelessWidget {
           showTemporaryMessage(context, 'Could not open the rate source.');
         }
       },
-      child: Text(
-        rateSourceName(sourceType),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(
-          fontSize: 12,
-          decoration: TextDecoration.underline,
-        ),
-      ),
+      child: chipStyle != null
+          ? const Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Flexible(
+                  child: Text(
+                    'Source',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                SizedBox(width: 5),
+                Icon(AppIcons.externalLink, size: 13),
+              ],
+            )
+          : Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 12,
+                decoration: TextDecoration.underline,
+              ),
+            ),
     );
+    return chipStyle == null ? link : Tooltip(message: label, child: link);
   }
 }

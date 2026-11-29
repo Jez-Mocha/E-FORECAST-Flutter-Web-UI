@@ -5,6 +5,7 @@ import '../landing/landing_widgets.dart'
 import '../models/billing_data.dart';
 import '../models/household.dart';
 import '../services/api_service.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_effects.dart';
 import '../theme/app_tokens.dart';
 import '../theme/landing_colors.dart';
@@ -255,7 +256,7 @@ class _HouseholdHeader extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              const AppIconBadge(icon: Icons.home_rounded, size: 60),
+              const AppIconBadge(icon: AppIcons.homeBold, size: 60),
               const SizedBox(width: 18),
               Expanded(
                 child: Column(
@@ -277,7 +278,7 @@ class _HouseholdHeader extends StatelessWidget {
                     Row(
                       children: [
                         Icon(
-                          Icons.location_on_outlined,
+                          AppIcons.location,
                           size: 16,
                           color: LandingColors.textSecondary,
                         ),
@@ -330,7 +331,7 @@ class _HouseholdHeader extends StatelessWidget {
             children: [
               Expanded(
                 child: _DetailTile(
-                  icon: Icons.people_outline_rounded,
+                  icon: AppIcons.appliances,
                   label: 'Appliances',
                   value: appliances?.toString(),
                   unit: appliances == 1 ? 'appliance' : 'appliances',
@@ -340,7 +341,7 @@ class _HouseholdHeader extends StatelessWidget {
               const SizedBox(width: 14),
               Expanded(
                 child: _DetailTile(
-                  icon: Icons.bolt_rounded,
+                  icon: AppIcons.electricity,
                   label: 'Electricity provider',
                   value: household.provider.trim().isEmpty
                       ? null
@@ -357,7 +358,7 @@ class _HouseholdHeader extends StatelessWidget {
               const SizedBox(width: 14),
               Expanded(
                 child: _DetailTile(
-                  icon: Icons.event_outlined,
+                  icon: AppIcons.billingCalendar,
                   label: 'Billing cycle',
                   value: billingDay == null ? null : 'Day $billingDay',
                   unit: 'of the month',
@@ -390,7 +391,7 @@ class _MeterChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.speed_rounded, size: 15, color: LandingColors.primary),
+          Icon(AppIcons.meterBold, size: 15, color: LandingColors.primary),
           const SizedBox(width: 6),
           Text(
             'Meter $meter',
@@ -436,7 +437,7 @@ class _HouseholdRateTileState extends State<_HouseholdRateTile> {
         final rate = snapshot.data;
         final error = snapshot.error;
         final tile = _DetailTile(
-          icon: Icons.payments_outlined,
+          icon: AppIcons.payment,
           label: 'Rate per kWh',
           value: rate == null ? null : _formatRate(rate.ratePerKwh),
           unit: 'per kWh',
@@ -563,7 +564,7 @@ class _InfoNote extends StatelessWidget {
       child: Row(
         children: [
           Icon(
-            Icons.info_outline_rounded,
+            AppIcons.info,
             size: 16,
             color: LandingColors.textSecondary,
           ),
@@ -607,37 +608,38 @@ class _ToolGrid extends StatelessWidget {
 
     final entryCards = <Widget>[
       _PrimaryToolCard(
-        icon: Icons.edit_note_rounded,
+        icon: AppIcons.recordReadingBold,
         title: 'Record Consumption',
         description: 'Enter your previous and current meter readings.',
         actionLabel: 'Record readings',
         onTap: onRecord,
       ),
       _PrimaryToolCard(
-        icon: Icons.calendar_month_rounded,
+        icon: AppIcons.historicalBold,
         title: 'Historical Consumption',
         description: 'Scan a bill or add historical monthly kWh manually.',
         actionLabel: 'Add historical usage',
         onTap: onHistorical,
+        useVioletPalette: true,
       ),
     ];
     final reportCards = <Widget>[
       _ToolCard(
-        icon: Icons.history_rounded,
+        icon: AppIcons.historyBold,
         accent: AppAccent.purple,
         title: 'Usage History',
         description: 'Browse past readings and billed monthly usage.',
         onTap: onHistory,
       ),
       _ToolCard(
-        icon: Icons.show_chart_rounded,
+        icon: AppIcons.usageBold,
         accent: AppAccent.green,
         title: 'Usage Monitoring',
         description: 'Follow your electricity usage trends over time.',
         onTap: onMonitoring,
       ),
       _ToolCard(
-        icon: Icons.auto_graph_rounded,
+        icon: AppIcons.forecastBold,
         accent: AppAccent.orange,
         title: 'Forecast & Bill',
         description: 'See projected usage and estimated electricity costs.',
@@ -685,13 +687,14 @@ class _ToolGrid extends StatelessWidget {
   }
 }
 
-/// The primary action: a full-width blue card with a clear call to action.
+/// A primary entry card with a clear call to action.
 class _PrimaryToolCard extends StatefulWidget {
   final IconData icon;
   final String title;
   final String description;
   final String actionLabel;
   final VoidCallback onTap;
+  final bool useVioletPalette;
 
   const _PrimaryToolCard({
     required this.icon,
@@ -699,6 +702,7 @@ class _PrimaryToolCard extends StatefulWidget {
     required this.description,
     required this.actionLabel,
     required this.onTap,
+    this.useVioletPalette = false,
   });
 
   @override
@@ -706,12 +710,22 @@ class _PrimaryToolCard extends StatefulWidget {
 }
 
 class _PrimaryToolCardState extends State<_PrimaryToolCard> {
+  static const _violetAccent = Color(0xFF4F35C5);
+  static const _violetGradient = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [Color(0xFF3730A3), _violetAccent, Color(0xFF7C3AED)],
+    stops: [0, 0.54, 1],
+  );
+
   bool _hover = false;
 
   @override
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(LandingRadius.card);
-    final onPrimary = LandingColors.onPrimary;
+    final violet = widget.useVioletPalette;
+    final onPrimary = violet ? Colors.white : LandingColors.onPrimary;
+    final accent = violet ? _violetAccent : LandingColors.primary;
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -722,13 +736,13 @@ class _PrimaryToolCardState extends State<_PrimaryToolCard> {
         curve: Curves.easeOut,
         transform: Matrix4.translationValues(0, _hover ? -3 : 0, 0),
         decoration: BoxDecoration(
-          gradient: LandingColors.primaryGradient,
+          gradient: violet ? _violetGradient : LandingColors.primaryGradient,
           borderRadius: radius,
           boxShadow: [
             BoxShadow(
-              color: LandingColors.primary.withValues(alpha: 0.22),
-              blurRadius: 24,
-              offset: const Offset(0, 10),
+              color: accent.withValues(alpha: violet && _hover ? 0.30 : 0.22),
+              blurRadius: violet ? 20 : 24,
+              offset: Offset(0, violet ? 8 : 10),
             ),
           ],
         ),
@@ -745,10 +759,12 @@ class _PrimaryToolCardState extends State<_PrimaryToolCard> {
                     width: 64,
                     height: 64,
                     decoration: BoxDecoration(
-                      color: onPrimary.withValues(alpha: 0.18),
+                      color: onPrimary.withValues(alpha: violet ? 0.13 : 0.18),
                       borderRadius: BorderRadius.circular(18),
                       border: Border.all(
-                        color: onPrimary.withValues(alpha: 0.28),
+                        color: onPrimary.withValues(
+                          alpha: violet ? 0.24 : 0.28,
+                        ),
                       ),
                     ),
                     child: Icon(widget.icon, color: onPrimary, size: 34),
@@ -771,7 +787,9 @@ class _PrimaryToolCardState extends State<_PrimaryToolCard> {
                         Text(
                           widget.description,
                           style: TextStyle(
-                            color: onPrimary.withValues(alpha: 0.9),
+                            color: violet
+                                ? const Color(0xFFF3E8FF)
+                                : onPrimary.withValues(alpha: 0.9),
                             fontSize: 14.5,
                             height: 1.45,
                           ),
@@ -795,16 +813,16 @@ class _PrimaryToolCardState extends State<_PrimaryToolCard> {
                         Text(
                           widget.actionLabel,
                           style: TextStyle(
-                            color: LandingColors.primary,
+                            color: accent,
                             fontSize: 14.5,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
                         const SizedBox(width: 8),
                         Icon(
-                          Icons.arrow_forward_rounded,
+                          AppIcons.forward,
                           size: 18,
-                          color: LandingColors.primary,
+                          color: accent,
                         ),
                       ],
                     ),
@@ -893,7 +911,7 @@ class _ToolCardState extends State<_ToolCard> {
                                 : color.withValues(alpha: 0.10),
                           ),
                           child: Icon(
-                            Icons.arrow_forward_rounded,
+                            AppIcons.forward,
                             size: 17,
                             color: _hover ? Colors.white : color,
                           ),

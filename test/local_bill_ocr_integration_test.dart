@@ -11,7 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 
-import 'record_consumption_test.dart' show field, iso, manualField, tapOption;
+import 'record_consumption_test.dart' show iso, manualField, tapOption;
 
 const _imagePath = String.fromEnvironment('LOCAL_OCR_BILL_PNG');
 
@@ -152,19 +152,16 @@ void main() {
           find.text('Review Historical Consumption'),
         );
         expect(
-          tester.widget<TextField>(field('Billing Month 1')).controller!.text,
-          monthText(-5),
+          find.byKey(ValueKey('manual-kwh-${monthText(-5)}')),
+          findsOneWidget,
         );
         expect(
-          tester.widget<TextField>(field('Billed kWh 1')).controller!.text,
+          tester.widget<TextFormField>(manualField(1)).initialValue,
           '186.25',
         );
+        expect(tester.widget<TextFormField>(manualField(3)).initialValue, '');
         expect(
-          tester.widget<TextField>(field('Billed kWh 3')).controller!.text,
-          '',
-        );
-        expect(
-          tester.widget<TextField>(field('Billed kWh 6')).controller!.text,
+          tester.widget<TextFormField>(manualField(6)).initialValue,
           '120.25',
         );
         final before = (await tester.runAsync(
@@ -172,13 +169,14 @@ void main() {
         ))!;
         expect(before, isEmpty);
 
-        await tester.ensureVisible(field('Billed kWh 1'));
-        await tester.enterText(field('Billed kWh 1'), '185.75');
+        await tester.ensureVisible(manualField(1));
+        await tester.enterText(manualField(1), '185.75');
         for (var index = 3; index <= 5; index++) {
-          final input = field('Billed kWh $index');
+          final input = manualField(index);
           await tester.ensureVisible(input);
           await tester.enterText(input, '100');
         }
+        await tapOption(tester, 'Review entries');
         await _waitFor(
           tester,
           find.descendant(of: confirm, matching: find.text('Confirm and Save')),

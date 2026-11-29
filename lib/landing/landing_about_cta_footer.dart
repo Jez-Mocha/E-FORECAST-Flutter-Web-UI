@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_icons.dart';
 import '../theme/app_effects.dart';
 import '../theme/landing_colors.dart';
 import 'landing_widgets.dart';
@@ -30,7 +31,7 @@ class LandingAboutSection extends StatelessWidget {
         const SizedBox(height: 20),
         Row(
           children: [
-            Icon(Icons.school_rounded, size: 18, color: LandingColors.purple),
+            Icon(AppIcons.learn, size: 18, color: LandingColors.purple),
             const SizedBox(width: 8),
             Flexible(
               child: Text(
@@ -64,7 +65,7 @@ class LandingAboutSection extends StatelessWidget {
                     color: LandingColors.primary.withValues(alpha: 0.12),
                   ),
                   child: Icon(
-                    Icons.check_rounded,
+                    AppIcons.check,
                     size: 17,
                     color: LandingColors.primary,
                   ),
@@ -138,7 +139,7 @@ class LandingCtaSection extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         const Icon(
-                          Icons.bolt_rounded,
+                          AppIcons.electricity,
                           color: Colors.white,
                           size: 36,
                         ),

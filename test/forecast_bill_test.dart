@@ -1,6 +1,8 @@
+import 'package:e_forecast/landing/landing_widgets.dart';
 import 'package:e_forecast/models/household.dart';
 import 'package:e_forecast/screens/forecast_bill_screen.dart';
 import 'package:e_forecast/services/api_service.dart';
+import 'package:e_forecast/theme/landing_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -178,6 +180,28 @@ void main() {
       await http.runWithClient(() async {
         await openForecast(tester, billingDay: 15);
         expect(find.text('Provider rate unavailable'), findsOneWidget);
+        Finder panel(String title) => find.ancestor(
+          of: find.text(title),
+          matching: find.byType(LandingCard),
+        );
+        final billCard = panel('Billing Cycle Estimates');
+        final forecastCard = panel('Monthly XGBoost Forecast');
+        expect(tester.getSize(billCard), tester.getSize(forecastCard));
+        expect(
+          tester.getTopLeft(billCard).dy,
+          tester.getTopLeft(forecastCard).dy,
+        );
+        expect(
+          tester.getTopLeft(billCard).dx,
+          lessThan(tester.getTopLeft(forecastCard).dx),
+        );
+        final retry = find.widgetWithText(
+          OutlinedButton,
+          'Retry Bill Estimates',
+        );
+        final generate = find.widgetWithText(FilledButton, 'Generate Forecast');
+        expect(tester.getSize(retry), tester.getSize(generate));
+        expect(tester.getTopLeft(retry).dy, tester.getTopLeft(generate).dy);
         await tester.tap(find.text('Retry Bill Estimates'));
         await tester.pumpAndSettle();
         expect(find.text('Provider rate unavailable'), findsOneWidget);
@@ -188,6 +212,15 @@ void main() {
           find.textContaining('Open Historical Consumption'),
           findsOneWidget,
         );
+        ThemeController.setMode(ThemeMode.dark);
+        tester.view.physicalSize = const Size(490, 760);
+        await tester.pumpAndSettle();
+        expect(
+          tester.getTopLeft(forecastCard).dy,
+          greaterThan(tester.getBottomLeft(billCard).dy),
+        );
+        expect(tester.takeException(), isNull);
+        ThemeController.resetToLight();
         ApiService.logout();
       }, () => client);
     },

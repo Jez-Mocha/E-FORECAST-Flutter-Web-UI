@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_colors.dart';
 
 class LiveEstimator extends StatefulWidget {
@@ -56,7 +57,7 @@ class _LiveEstimatorState extends State<LiveEstimator> {
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(color: AppColors.cyan.withValues(alpha: 0.25)),
                     ),
-                    child: const Icon(Icons.calculate_rounded, color: AppColors.cyan, size: 22),
+                    child: const Icon(AppIcons.calculator, color: AppColors.cyan, size: 22),
                   ),
                   const SizedBox(width: 14),
                   const Expanded(
@@ -166,7 +167,7 @@ class _LiveEstimatorState extends State<LiveEstimator> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Icon(Icons.trending_down_rounded, color: AppColors.emerald, size: 18),
+                    const Icon(AppIcons.trendDown, color: AppColors.emerald, size: 18),
                     const SizedBox(width: 8),
                     Flexible(
                       child: Text(

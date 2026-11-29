@@ -6,9 +6,7 @@ import 'app_components.dart';
 
 /// Welcome banner for the top of the dashboard.
 ///
-/// The greeting follows the local time of day. There is no user name yet
-/// (no account data), so the greeting is generic. The picture on the right
-/// is made only from Flutter icons and gradients.
+/// The generic greeting follows the local time of day.
 class WelcomeGreeting extends StatelessWidget {
   const WelcomeGreeting({super.key});
 
@@ -82,8 +80,7 @@ class WelcomeGreeting extends StatelessWidget {
   }
 }
 
-/// A small energy-themed picture: a house in a glowing circle with a few
-/// floating icon badges. Decoration only.
+/// The mobile dashboard house with the existing decorative energy badges.
 class _EnergyIllustration extends StatelessWidget {
   const _EnergyIllustration();
 
@@ -95,34 +92,12 @@ class _EnergyIllustration extends StatelessWidget {
       child: Stack(
         alignment: Alignment.center,
         children: [
-          Container(
-            width: 156,
-            height: 156,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: LandingColors.glassBorder, width: 2),
-            ),
-          ),
-          Container(
-            width: 120,
-            height: 120,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: LandingColors.energyGradient,
-              boxShadow: [
-                BoxShadow(
-                  color: LandingColors.primary.withValues(alpha: 0.35),
-                  blurRadius: 24,
-                  offset: const Offset(0, 10),
-                ),
-              ],
-            ),
-            child: const Icon(
-              Icons.home_rounded,
-              color: Colors.white,
-              size: 60,
-            ),
+          Image.asset(
+            'assets/images/dashboard_isometric_house.png',
+            width: 180,
+            height: 142,
+            fit: BoxFit.contain,
+            excludeFromSemantics: true,
           ),
           const Positioned(
             top: 18,

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../theme/app_icons.dart';
 import '../theme/landing_colors.dart';
 
 /// Shows a short message in the E-FORECAST style (a floating SnackBar).
@@ -21,7 +22,7 @@ void showTemporaryMessage(BuildContext context, String message) {
       content: Row(
         children: [
           Icon(
-            Icons.info_outline_rounded,
+            AppIcons.info,
             color: LandingColors.primary,
             size: 20,
           ),
@@ -141,7 +142,7 @@ class _SuccessDialogState extends State<_SuccessDialog> {
                   shape: BoxShape.circle,
                   color: green.withValues(alpha: 0.14),
                 ),
-                child: Icon(Icons.check_rounded, size: 34, color: green),
+                child: Icon(AppIcons.check, size: 34, color: green),
               ),
               const SizedBox(height: 18),
               Text(

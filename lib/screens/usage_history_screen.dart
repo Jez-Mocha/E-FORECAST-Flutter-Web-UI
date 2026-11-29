@@ -10,6 +10,7 @@ import '../landing/landing_widgets.dart'
 import '../models/consumption_record.dart';
 import '../models/household.dart';
 import '../services/api_service.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_tokens.dart';
 import '../theme/landing_colors.dart';
@@ -235,7 +236,7 @@ class _UsageHistoryScreenState extends State<UsageHistoryScreen> {
   Widget _buildBody() {
     if (widget.household.id == null) {
       return _buildStateCard(
-        icon: Icons.cloud_off_outlined,
+        icon: AppIcons.offline,
         title: 'Not saved on the server yet',
         message:
             'This household is not saved on the server yet, so there is no '
@@ -253,7 +254,7 @@ class _UsageHistoryScreenState extends State<UsageHistoryScreen> {
 
     if (_errorMessage != null) {
       return _buildStateCard(
-        icon: Icons.error_outline_rounded,
+        icon: AppIcons.error,
         title: 'Could not load usage history',
         message: _errorMessage!,
         action: LandingPrimaryButton(
@@ -266,7 +267,7 @@ class _UsageHistoryScreenState extends State<UsageHistoryScreen> {
 
     if (_records.isEmpty) {
       return _buildStateCard(
-        icon: Icons.history_rounded,
+        icon: AppIcons.history,
         title: 'No readings yet',
         message:
             'Readings you record for this household will show up here. '

@@ -4,6 +4,7 @@ import '../landing/landing_widgets.dart'
     show LandingCard, LandingPrimaryButton, SampleDataChip;
 import '../models/household.dart';
 import '../services/api_service.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_effects.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_tokens.dart';
@@ -29,6 +30,7 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   final List<Household> _households = [];
+  final Set<int> _deletingHouseholds = {};
   bool _isLoadingHouseholds = true;
 
   Future<void> _loadHouseholds() async {
@@ -97,6 +99,50 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _deleteHousehold(Household household) async {
+    final id = household.id;
+    if (id == null ||
+        _deletingHouseholds.contains(id) ||
+        ModalRoute.of(context)?.isCurrent == false) {
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      animationStyle: MediaQuery.disableAnimationsOf(context)
+          ? AnimationStyle.noAnimation
+          : const AnimationStyle(
+              duration: Duration(milliseconds: 200),
+              curve: Curves.easeOutCubic,
+              reverseCurve: Curves.easeInCubic,
+            ),
+      builder: (_) => _DeleteHouseholdDialog(householdName: household.name),
+    );
+
+    if (!mounted || confirmed != true || _deletingHouseholds.contains(id)) {
+      return;
+    }
+    setState(() => _deletingHouseholds.add(id));
+
+    var removed = false;
+    String message;
+    try {
+      await ApiService.deleteHousehold(id);
+      removed = true;
+      message = 'Deleted "${household.name}".';
+    } on ApiException catch (error) {
+      removed = error.code == 'HOUSEHOLD_NOT_FOUND';
+      message = error.message;
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _deletingHouseholds.remove(id);
+      if (removed) _households.removeWhere((item) => item.id == id);
+    });
+    showTemporaryMessage(context, message);
   }
 
   /// Opens the Profile & Settings screen.
@@ -178,6 +224,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                     households: _households,
                                     onAddHousehold: _addHousehold,
                                     onViewHousehold: _viewHousehold,
+                                    onDeleteHousehold: _deleteHousehold,
+                                    deletingHouseholds: _deletingHouseholds,
                                   ),
                               ],
                             ),
@@ -192,6 +240,191 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _DeleteHouseholdDialog extends StatelessWidget {
+  const _DeleteHouseholdDialog({required this.householdName});
+
+  final String householdName;
+
+  static const _records = [
+    'Household details',
+    'Meter readings',
+    'Monthly consumption records',
+    'Saved forecasts and bill estimates',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final buttonShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(LandingRadius.control),
+    );
+
+    void close(bool confirmed) {
+      if (ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.of(context).pop(confirmed);
+      }
+    }
+
+    return AlertDialog(
+      constraints: const BoxConstraints(maxWidth: 460),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      scrollable: true,
+      backgroundColor: colors.surface,
+      surfaceTintColor: Colors.transparent,
+      elevation: 10,
+      shadowColor: Colors.black.withValues(alpha: 0.24),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(LandingRadius.card + 4),
+        side: BorderSide(color: colors.outline),
+      ),
+      titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
+      title: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(
+              color: Color.alphaBlend(
+                colors.error.withValues(alpha: 0.12),
+                colors.surface,
+              ),
+              borderRadius: BorderRadius.circular(LandingRadius.control),
+            ),
+            child: Icon(AppIcons.delete, color: colors.error),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            'Delete household?',
+            style: theme.textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ],
+      ),
+      contentPadding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+      content: SizedBox(
+        width: 412,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              householdName,
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: colors.onSurface,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 16),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: Color.alphaBlend(
+                  colors.primary.withValues(alpha: 0.05),
+                  colors.surface,
+                ),
+                borderRadius: BorderRadius.circular(LandingRadius.control),
+                border: Border.all(color: colors.outline),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'What will be permanently deleted',
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    for (final record in _records)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2, right: 8),
+                              child: Icon(
+                                AppIcons.dash,
+                                size: 14,
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                            Expanded(child: Text(record)),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'Your account and other households will remain unaffected.',
+              style: TextStyle(color: colors.onSurfaceVariant),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'This action cannot be undone.',
+              style: TextStyle(
+                color: colors.error,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      ),
+      actionsPadding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+      actions: [
+        SizedBox(
+          width: double.infinity,
+          child: Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  autofocus: true,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 44),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    shape: buttonShape,
+                  ),
+                  onPressed: () => close(false),
+                  child: const Text('Cancel'),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 44),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    shape: buttonShape,
+                    backgroundColor: colors.error,
+                    foregroundColor: colors.onError,
+                  ),
+                  onPressed: () => close(true),
+                  child: const Text(
+                    'Delete household',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -244,12 +477,12 @@ class _DashboardTopBar extends StatelessWidget {
                 ),
                 const SizedBox(width: 16),
                 _pill(
-                  Icons.person_outline_rounded,
+                  AppIcons.profile,
                   'Profile / Settings',
                   onProfile,
                 ),
                 const SizedBox(width: 10),
-                _pill(Icons.logout_rounded, 'Logout', onLogout),
+                _pill(AppIcons.signOut, 'Logout', onLogout),
               ],
             ),
           ),
@@ -297,7 +530,7 @@ class _MetricsRow extends StatelessWidget {
       children: [
         Expanded(
           child: AppMetricCard(
-            icon: Icons.home_work_rounded,
+            icon: AppIcons.householdsBold,
             accent: AppAccent.blue,
             label: 'Households',
             value: '$total',
@@ -308,7 +541,7 @@ class _MetricsRow extends StatelessWidget {
         const SizedBox(width: 16),
         Expanded(
           child: AppMetricCard(
-            icon: Icons.speed_rounded,
+            icon: AppIcons.meterBold,
             accent: AppAccent.green,
             label: 'Meter numbers',
             value: '$withMeter / $total',
@@ -319,7 +552,7 @@ class _MetricsRow extends StatelessWidget {
         const SizedBox(width: 16),
         Expanded(
           child: AppMetricCard(
-            icon: Icons.add_rounded,
+            icon: AppIcons.add,
             accent: AppAccent.orange,
             label: 'Quick action',
             value: 'Add Household',
@@ -333,7 +566,7 @@ class _MetricsRow extends StatelessWidget {
                 color: LandingColors.surface,
               ),
               child: Icon(
-                Icons.arrow_forward_rounded,
+                AppIcons.forward,
                 size: 16,
                 color: LandingColors.orange,
               ),
@@ -393,11 +626,15 @@ class _HouseholdSection extends StatelessWidget {
   final List<Household> households;
   final VoidCallback onAddHousehold;
   final void Function(Household household) onViewHousehold;
+  final void Function(Household household) onDeleteHousehold;
+  final Set<int> deletingHouseholds;
 
   const _HouseholdSection({
     required this.households,
     required this.onAddHousehold,
     required this.onViewHousehold,
+    required this.onDeleteHousehold,
+    required this.deletingHouseholds,
   });
 
   @override
@@ -417,6 +654,8 @@ class _HouseholdSection extends StatelessWidget {
         _HouseholdGrid(
           households: households,
           onViewHousehold: onViewHousehold,
+          onDeleteHousehold: onDeleteHousehold,
+          deletingHouseholds: deletingHouseholds,
         ),
       ],
     );
@@ -439,7 +678,7 @@ class _EmptyHouseholds extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             const AppIconBadge(
-              icon: Icons.home_work_outlined,
+              icon: AppIcons.households,
               accent: AppAccent.blue,
               size: 64,
             ),
@@ -516,10 +755,14 @@ class _SampleDataNotice extends StatelessWidget {
 class _HouseholdGrid extends StatelessWidget {
   final List<Household> households;
   final void Function(Household household) onViewHousehold;
+  final void Function(Household household) onDeleteHousehold;
+  final Set<int> deletingHouseholds;
 
   const _HouseholdGrid({
     required this.households,
     required this.onViewHousehold,
+    required this.onDeleteHousehold,
+    required this.deletingHouseholds,
   });
 
   @override
@@ -544,6 +787,11 @@ class _HouseholdGrid extends StatelessWidget {
               SizedBox(
                 width: cardWidth,
                 child: HouseholdCard(
+                  householdId: h.id,
+                  onDelete: h.id == null || h.isSample
+                      ? null
+                      : () => onDeleteHousehold(h),
+                  isDeleting: deletingHouseholds.contains(h.id),
                   name: h.name,
                   address: h.address,
                   numberOfAppliances: h.numberOfAppliances,

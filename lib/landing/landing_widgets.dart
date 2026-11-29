@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../screens/login_screen.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_effects.dart';
 import '../theme/landing_colors.dart';
 
@@ -138,6 +139,7 @@ class LandingCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
   final Color? color;
+  final Color? borderColor;
   final double radius;
   final bool shadow;
 
@@ -146,6 +148,7 @@ class LandingCard extends StatelessWidget {
     required this.child,
     this.padding = const EdgeInsets.all(24),
     this.color,
+    this.borderColor,
     this.radius = LandingRadius.card,
     this.shadow = true,
   });
@@ -157,7 +160,7 @@ class LandingCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: color ?? LandingColors.surface,
         borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: LandingColors.border),
+        border: Border.all(color: borderColor ?? LandingColors.border),
         boxShadow: shadow ? AppEffects.raised : null,
       ),
       child: child,
@@ -480,7 +483,7 @@ class ThemeToggleButton extends StatelessWidget {
       tooltip: dark ? 'Switch to light mode' : 'Switch to dark mode',
       onPressed: ThemeController.toggle,
       icon: Icon(
-        dark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+        dark ? AppIcons.sun : AppIcons.moon,
         color: LandingColors.textPrimary,
         size: 22,
       ),

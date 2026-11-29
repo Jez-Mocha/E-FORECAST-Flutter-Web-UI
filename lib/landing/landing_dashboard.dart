@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_icons.dart';
 import '../theme/landing_colors.dart';
 import 'landing_chart.dart';
 import 'landing_widgets.dart';
@@ -169,7 +170,7 @@ class _DashboardHeader extends StatelessWidget {
                 ),
               ),
               SizedBox(width: 6),
-              Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: LandingColors.textSecondary),
+              Icon(AppIcons.chevronDown, size: 18, color: LandingColors.textSecondary),
             ],
           ),
         ),

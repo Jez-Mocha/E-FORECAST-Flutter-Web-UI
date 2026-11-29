@@ -167,14 +167,21 @@ void main() {
     (tester) async {
       final png = base64Decode(_testPng);
       final now = DateTime.now();
-      String month(int index) => iso(DateTime(now.year, now.month - 5 + index));
+      String month(int index) => iso(DateTime(now.year, now.month - 6 + index));
       var batches = 0;
       final client = MockClient((request) async {
         switch (request.url.path) {
           case '/api/auth/login':
             return jsonResponse({'token': testToken(role), 'role': role}, 200);
           case '/api/monthly-consumption/history':
-            return jsonResponse({'records': []}, 200);
+            return jsonResponse({
+              'records': [
+                {
+                  'billing_month': month(1).substring(0, 7),
+                  'consumption_kwh': 90,
+                },
+              ],
+            }, 200);
           case '/api/households/7/bill-ocr':
             expect(request.url.queryParameters, {'include_history': 'true'});
             expect(request.headers['content-type'], 'image/png');
@@ -185,6 +192,10 @@ void main() {
               'consumption_kwh': null,
               'total_bill_amount': null,
               'historical_records': [
+                {
+                  'billing_month': month(-1).substring(0, 7),
+                  'consumption_kwh': 75.25,
+                },
                 {
                   'billing_month': month(0).substring(0, 7),
                   'consumption_kwh': 381.25,
@@ -204,10 +215,12 @@ void main() {
             expect(jsonDecode(request.body), {
               'household_id': 7,
               'records': [
-                for (var index = 0; index < 6; index++)
+                for (final index in [-1, 0, 2, 3, 4, 5])
                   {
                     'billing_month': month(index),
-                    'consumption_kwh': index == 0
+                    'consumption_kwh': index == -1
+                        ? 75.25
+                        : index == 0
                         ? 181.25
                         : (index == 5 ? 120.25 : 100.5),
                   },
@@ -239,24 +252,43 @@ void main() {
         await tapOption(tester, 'Scan Bill');
         expect(find.text('Review Historical Consumption'), findsOneWidget);
         expect(
-          tester.widget<TextField>(field('Billed kWh 1')).controller!.text,
+          tester.widget<TextFormField>(manualField(1)).initialValue,
           '381.25',
         );
+        expect(tester.widget<TextFormField>(manualField(2)).initialValue, '');
         expect(
-          tester.widget<TextField>(field('Billed kWh 3')).controller!.text,
-          '',
-        );
-        expect(
-          tester.widget<TextField>(field('Billed kWh 6')).controller!.text,
+          tester.widget<TextFormField>(manualField(5)).initialValue,
           '120.25',
         );
-        await tapOption(tester, 'Confirm and Save');
+        expect(find.text('Detected billing period'), findsOneWidget);
+        expect(find.text('This month is already saved'), findsOneWidget);
+        expect(
+          find.byTooltip('Could not verify from the scan'),
+          findsOneWidget,
+        );
+        expect(find.text('2 of 5 complete'), findsOneWidget);
+        final progress = tester.widget<LinearProgressIndicator>(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is LinearProgressIndicator &&
+                widget.semanticsLabel == 'Completed monthly records',
+          ),
+        );
+        expect(progress.value, 0.4);
+        expect(progress.backgroundColor, LandingColors.border);
         expect(batches, 0);
-        for (var row = 1; row <= 5; row++) {
-          final input = field('Billed kWh $row');
+        await tapOption(tester, 'Add earlier month');
+        expect(
+          tester.widget<TextFormField>(manualField(1)).initialValue,
+          '75.25',
+        );
+        for (var row = 2; row <= 5; row++) {
+          final input = manualField(row);
           await tester.ensureVisible(input);
-          await tester.enterText(input, row == 1 ? '181.25' : '100.5');
+          await tester.enterText(input, row == 2 ? '181.25' : '100.5');
         }
+        await tapOption(tester, 'Review entries');
+        expect(batches, 0);
         await tapOption(tester, 'Confirm and Save', settle: false);
         expect(batches, 1);
         expect(
@@ -315,8 +347,9 @@ void main() {
           findsOneWidget,
         );
         await tapOption(tester, 'Enter Bill Details');
-        expect(field('Billing Month 1'), findsOneWidget);
-        expect(find.text('Confirm and Save'), findsOneWidget);
+        expect(manualField(1), findsOneWidget);
+        expect(find.text('0 of 6 complete'), findsOneWidget);
+        expect(find.text('Review entries'), findsOneWidget);
         ApiService.logout();
         await tester.pumpWidget(const SizedBox());
       }, () => client);

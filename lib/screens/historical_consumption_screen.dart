@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/billing_data.dart';
 import '../models/household.dart';
 import '../services/api_service.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_effects.dart';
 import '../theme/app_tokens.dart';
 import '../theme/landing_colors.dart';
@@ -30,9 +31,10 @@ class HistoricalConsumptionScreen extends StatefulWidget {
 enum _Source { upload, manual }
 
 class _HistoricalEntry {
-  _HistoricalEntry(this.month, [this.kwh = '']);
-  String month;
+  _HistoricalEntry(this.month, {this.kwh = '', this.uncertain = false});
+  final String month;
   String kwh;
+  bool uncertain;
 }
 
 class _HistoricalConsumptionScreenState
@@ -40,7 +42,9 @@ class _HistoricalConsumptionScreenState
   final _formKey = GlobalKey<FormState>();
   final _manualScroll = ScrollController();
   final _reviewHeading = FocusNode(skipTraversal: true);
-  bool _manualReview = false;
+  bool _confirming = false;
+  final _retainedEntries = <String, _HistoricalEntry>{};
+  DateTime? _detectedEnd;
   _Source? _source;
   late List<_HistoricalEntry> _entries = _createEntries(_currentMonth);
   Set<DateTime>? _savedMonths;
@@ -78,7 +82,9 @@ class _HistoricalConsumptionScreenState
   void _select(_Source source) {
     setState(() {
       _source = source;
-      _manualReview = false;
+      _retainedEntries.clear();
+      _detectedEnd = null;
+      _confirming = false;
       _entries = _createEntries(_currentMonth);
       _reviewing = false;
       _validateEdits = false;
@@ -106,58 +112,51 @@ class _HistoricalConsumptionScreenState
     }
   }
 
-  Future<void> _changeLatestMonth() async {
-    final chosen = await showDatePicker(
-      context: context,
-      initialDate: _currentMonth,
-      firstDate: DateTime(1900, 6),
-      lastDate: DateTime.now(),
-      helpText: 'Select the last billing month',
-    );
-    if (chosen == null || !mounted) return;
-    final old = {for (final entry in _entries) entry.month.trim(): entry.kwh};
-    setState(() {
-      _entries = _createEntries(chosen);
-      for (final entry in _entries) {
-        entry.kwh = old[entry.month] ?? '';
-      }
-      _validateEdits = false;
-      _saveError = null;
-    });
-  }
-
   void _reviewScan(BillOcrDraft? draft) {
     setState(() {
       _reviewing = draft != null;
+      _confirming = false;
       _validateEdits = false;
       _saveError = null;
+      _retainedEntries.clear();
+      _detectedEnd = null;
       if (draft == null) return;
+
       final found = <DateTime, double?>{
         for (final row in draft.historicalRecords)
           if (!row.month.isAfter(_currentMonth)) row.month: row.kwh,
       };
       final billMonth = MonthlyConsumption.parseMonth(draft.billingMonth ?? '');
-      if (found.length < 120 &&
-          billMonth != null &&
-          !billMonth.isAfter(_currentMonth)) {
+      if (billMonth != null && !billMonth.isAfter(_currentMonth)) {
         found.putIfAbsent(billMonth, () => draft.consumptionKwh);
       }
       final dates = found.keys.toList()..sort();
-      final latest = dates.lastOrNull ?? _currentMonth;
-      final byMonth = {
-        for (final date in dates)
-          _monthLabel(date): _HistoricalEntry(
-            _monthLabel(date),
-            found[date]?.toStringAsFixed(2) ?? '',
-          ),
-      };
-      for (final entry in _createEntries(latest)) {
-        if (byMonth.length < 120) byMonth.putIfAbsent(entry.month, () => entry);
+      _detectedEnd = dates.lastOrNull;
+      for (final month in dates) {
+        final value = found[month];
+        final key = _monthLabel(month);
+        _retainedEntries[key] = _HistoricalEntry(
+          key,
+          kwh: value?.toStringAsFixed(2) ?? '',
+          uncertain: value == null,
+        );
       }
-      _entries = byMonth.values.toList()
-        ..sort((a, b) => a.month.compareTo(b.month));
+      _entries = _createEntries(_detectedEnd ?? _currentMonth)
+          .map((entry) => _entryForMonth(entry.month))
+          .toList();
     });
+    _scrollManualToStart();
   }
+
+  _HistoricalEntry _entryForMonth(String month) =>
+      _retainedEntries.putIfAbsent(month, () => _HistoricalEntry(month));
+
+  bool _alreadySaved(_HistoricalEntry entry) =>
+      _savedMonths?.contains(_manualMonth(entry)) ?? false;
+
+  Iterable<_HistoricalEntry> get _newEntries => _source == _Source.upload
+      ? _entries.where((entry) => !_alreadySaved(entry))
+      : _entries;
 
   String? _validateMonth(String? value, _HistoricalEntry entry) {
     final month = MonthlyConsumption.parseMonth(value ?? '');
@@ -175,45 +174,31 @@ class _HistoricalConsumptionScreenState
     return null;
   }
 
-  void _addMonth() {
-    final dates =
-        _entries
-            .map((entry) => MonthlyConsumption.parseMonth(entry.month))
-            .whereType<DateTime>()
-            .toList()
-          ..sort();
-    final first = dates.firstOrNull;
-    final earlier = first == null
-        ? null
-        : DateTime(first.year, first.month - 1);
-    setState(() {
-      _entries.add(
-        _HistoricalEntry(
-          earlier == null || earlier.year < 1 ? '' : _monthLabel(earlier),
-        ),
-      );
-      _saveError = null;
-    });
-  }
-
   List<MonthlyConsumption>? _validatedRecords() {
     setState(() => _validateEdits = true);
     final form = _formKey.currentState;
-    if (form == null && !_manualReview) return null;
+    if (form == null && !_confirming) return null;
     if (form != null && !form.validate()) return null;
-    if (_source == _Source.manual &&
-        _entries.any(
-          (entry) =>
-              _validateMonth(entry.month, entry) != null ||
-              MonthlyConsumption.validateKwh(entry.kwh) != null,
-        )) {
-      setState(() => _manualReview = false);
+    final entries = _newEntries.toList();
+    if (entries.length < 6) {
+      setState(() {
+        _confirming = false;
+        _saveError = 'Add earlier months until you have at least six new billing months.';
+      });
+      return null;
+    }
+    if (entries.any(
+      (entry) =>
+          _validateMonth(entry.month, entry) != null ||
+          MonthlyConsumption.validateKwh(entry.kwh) != null,
+    )) {
+      setState(() => _confirming = false);
       return null;
     }
     final records = [
-      for (final entry in _entries)
+      for (final entry in entries)
         MonthlyConsumption(
-          month: MonthlyConsumption.parseMonth(entry.month)!,
+          month: _manualMonth(entry),
           kwh: double.parse(entry.kwh.trim()),
         ),
     ];
@@ -232,15 +217,15 @@ class _HistoricalConsumptionScreenState
     return records;
   }
 
-  void _reviewManualEntries() {
+  void _reviewEntries() {
     if (_loading || _validatedRecords() == null) return;
     setState(() {
-      _manualReview = true;
+      _confirming = true;
       _saveError = null;
     });
     _scrollManualToStart();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _manualReview && _source == _Source.manual) {
+      if (mounted && _confirming) {
         _reviewHeading.requestFocus();
       }
     });
@@ -282,8 +267,8 @@ class _HistoricalConsumptionScreenState
 
   void _back() {
     if (_saving) return;
-    if (_manualReview && _source == _Source.manual) {
-      _editManualEntries();
+    if (_confirming) {
+      _editEntries();
     } else if (_source == null) {
       Navigator.of(context).pop();
     } else {
@@ -326,8 +311,10 @@ class _HistoricalConsumptionScreenState
                         AppBackLink(
                           label: _source == null
                               ? widget.household.name
-                              : _source == _Source.manual && _manualReview
-                              ? 'Manual Input'
+                              : _confirming
+                              ? (_source == _Source.manual
+                                    ? 'Manual Input'
+                                    : 'Edit scanned entries')
                               : 'Historical Options',
                           onPressed: _back,
                         ),
@@ -360,11 +347,10 @@ class _HistoricalConsumptionScreenState
                               enabled: !_saving,
                               onDraft: _reviewScan,
                             ),
-                          if (_source == _Source.manual)
-                            _buildManualCard()
-                          else if (_reviewing) ...[
-                            const SizedBox(height: 16),
-                            _buildEntryCard(),
+                          if (_source == _Source.manual || _reviewing) ...[
+                            if (_source == _Source.upload)
+                              const SizedBox(height: 16),
+                            _buildEntryTableCard(),
                           ],
                         ],
                       ],
@@ -392,14 +378,14 @@ class _HistoricalConsumptionScreenState
             width,
             'Upload Electricity Bill',
             'Scan printed usage and review the draft.',
-            Icons.document_scanner_outlined,
+            AppIcons.scanBill,
             _Source.upload,
           ),
           _option(
             width,
             'Manual Input',
             'Enter 6–120 billing months.',
-            Icons.edit_note_rounded,
+            AppIcons.recordReading,
             _Source.manual,
           ),
         ],
@@ -440,7 +426,7 @@ class _HistoricalConsumptionScreenState
                     ],
                   ),
                 ),
-                Icon(Icons.chevron_right_rounded, color: LandingColors.primary),
+                Icon(AppIcons.chevronRight, color: LandingColors.primary),
               ],
             ),
           ),
@@ -465,13 +451,15 @@ class _HistoricalConsumptionScreenState
     );
     if (chosen == null || !mounted) return;
 
-    final retained = {for (final entry in _entries) entry.month: entry};
+    _retainedEntries.addEntries(
+      _entries.map((entry) => MapEntry(entry.month, entry)),
+    );
     setState(() {
       _entries = List.generate(_entries.length, (index) {
         final month = _monthLabel(
           DateTime(chosen.year, chosen.month - _entries.length + 1 + index),
         );
-        return retained[month] ?? _HistoricalEntry(month);
+        return _entryForMonth(month);
       });
       _validateEdits = false;
       _saveError = null;
@@ -484,7 +472,7 @@ class _HistoricalConsumptionScreenState
     final first = _manualMonth(_entries.first);
     final earlier = DateTime(first.year, first.month - 1);
     setState(() {
-      _entries.insert(0, _HistoricalEntry(_monthLabel(earlier)));
+      _entries.insert(0, _entryForMonth(_monthLabel(earlier)));
       _saveError = null;
     });
     _scrollManualToStart();
@@ -498,8 +486,8 @@ class _HistoricalConsumptionScreenState
     });
   }
 
-  void _editManualEntries() {
-    setState(() => _manualReview = false);
+  void _editEntries() {
+    setState(() => _confirming = false);
     _scrollManualToStart();
   }
 
@@ -509,7 +497,8 @@ class _HistoricalConsumptionScreenState
     });
   }
 
-  Widget _buildManualCard() {
+  Widget _buildEntryTableCard() {
+    final scanned = _source == _Source.upload;
     final period =
         '${_readableMonth(_manualMonth(_entries.first))} – '
         '${_readableMonth(_manualMonth(_entries.last))}';
@@ -517,20 +506,33 @@ class _HistoricalConsumptionScreenState
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_manualReview)
+        if (_confirming)
           Focus(
             focusNode: _reviewHeading,
             child: Semantics(
               header: true,
-              child: Text('Review Monthly Records', style: _title),
+              child: Text(
+                scanned
+                    ? 'Review Historical Consumption'
+                    : 'Review Monthly Records',
+                style: _title,
+              ),
             ),
           )
         else
-          Text('Manual Input', style: _title),
+          Text(
+            scanned ? 'Review Historical Consumption' : 'Manual Input',
+            style: _title,
+          ),
         const SizedBox(height: 6),
-        if (_manualReview)
+        if (_confirming)
           Text(
             'Check the billing months and kWh before saving.',
+            style: _secondary,
+          )
+        else if (scanned)
+          Text(
+            'Compare the values with your bill and fill any blanks. Saved months will be skipped. Add earlier months if you need six new entries.',
             style: _secondary,
           )
         else
@@ -547,21 +549,26 @@ class _HistoricalConsumptionScreenState
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Billing period', style: theme.textTheme.labelLarge),
+                Text(
+                  scanned && _detectedEnd == _manualMonth(_entries.last)
+                      ? 'Detected billing period'
+                      : 'Billing period',
+                  style: theme.textTheme.labelLarge,
+                ),
                 const SizedBox(height: 2),
                 Text(period, style: _secondary),
               ],
             ),
-            if (!_manualReview)
+            if (!_confirming)
               OutlinedButton.icon(
                 onPressed: _saving ? null : _chooseManualPeriod,
-                icon: const Icon(Icons.calendar_month_outlined, size: 18),
+                icon: const Icon(AppIcons.calendar, size: 18),
                 label: const Text('Change period'),
               ),
           ],
         ),
         const SizedBox(height: 14),
-        if (!_manualReview) _buildManualProgress(),
+        if (!_confirming) _buildManualProgress(),
         if (_loading) ...[
           const SizedBox(height: 8),
           const LinearProgressIndicator(
@@ -592,7 +599,7 @@ class _HistoricalConsumptionScreenState
           ),
           const SizedBox(height: 8),
         ],
-        if (!_manualReview) ...[
+        if (!_confirming) ...[
           Wrap(
             spacing: 8,
             runSpacing: 4,
@@ -602,7 +609,7 @@ class _HistoricalConsumptionScreenState
                 onPressed: _saving || _entries.length >= 120
                     ? null
                     : _extendManualPeriod,
-                icon: const Icon(Icons.add, size: 18),
+                icon: const Icon(AppIcons.add, size: 18),
                 label: const Text('Add earlier month'),
               ),
               if (_entries.length > 6)
@@ -621,24 +628,20 @@ class _HistoricalConsumptionScreenState
             spacing: 8,
             runSpacing: 8,
             children: [
-              if (_manualReview)
+              if (_confirming)
                 OutlinedButton(
-                  onPressed: _saving ? null : _editManualEntries,
+                  onPressed: _saving ? null : _editEntries,
                   child: const Text('Edit entries'),
                 ),
               FilledButton.icon(
                 onPressed: _saving || _loading
                     ? null
-                    : (_manualReview ? _saveAll : _reviewManualEntries),
-                icon: Icon(
-                  _manualReview
-                      ? Icons.check_rounded
-                      : Icons.arrow_forward_rounded,
-                ),
+                    : (_confirming ? _saveAll : _reviewEntries),
+                icon: Icon(_confirming ? AppIcons.check : AppIcons.forward),
                 label: Text(
                   _saving
                       ? 'Saving…'
-                      : (_manualReview ? 'Confirm and Save' : 'Review entries'),
+                      : (_confirming ? 'Confirm and Save' : 'Review entries'),
                 ),
               ),
             ],
@@ -660,10 +663,11 @@ class _HistoricalConsumptionScreenState
   }
 
   Widget _buildManualProgress() {
-    final complete = _entries
+    final total = _newEntries.length;
+    final complete = _newEntries
         .where(
           (entry) =>
-              !(_savedMonths?.contains(_manualMonth(entry)) ?? false) &&
+              _validateMonth(entry.month, entry) == null &&
               MonthlyConsumption.validateKwh(entry.kwh) == null,
         )
         .length;
@@ -671,15 +675,16 @@ class _HistoricalConsumptionScreenState
       children: [
         Expanded(
           child: LinearProgressIndicator(
-            value: complete / _entries.length,
+            value: total == 0 ? 0 : complete / total,
             color: LandingColors.primary,
+            backgroundColor: LandingColors.border,
             minHeight: 6,
             borderRadius: BorderRadius.circular(4),
             semanticsLabel: 'Completed monthly records',
           ),
         ),
         const SizedBox(width: 12),
-        Text('$complete of ${_entries.length} complete', style: _secondary),
+        Text('$complete of $total complete', style: _secondary),
       ],
     );
   }
@@ -759,12 +764,26 @@ class _HistoricalConsumptionScreenState
     final label = _readableMonth(month);
     final saved = _savedMonths?.contains(month) ?? false;
     final invalid = MonthlyConsumption.validateKwh(entry.kwh) != null;
-    final hasError = saved || (_validateEdits && invalid);
-    final complete = !saved && !invalid;
+    final hasError =
+        saved ||
+        (invalid &&
+            (entry.kwh.trim().isNotEmpty ||
+                (_validateEdits && !entry.uncertain)));
+    final complete = !hasError && !invalid && !entry.uncertain;
+    final uncertain = !saved && entry.uncertain;
+    final warning = Theme.of(context).brightness == Brightness.dark
+        ? const Color(0xFFFFC66D)
+        : const Color(0xFF915400);
     final colors = Theme.of(context).colorScheme;
     final status = saved
         ? 'Already saved'
-        : (complete ? 'Complete' : (hasError ? 'Check value' : 'Pending'));
+        : hasError
+        ? 'Check value'
+        : uncertain
+        ? 'Could not verify from the scan'
+        : complete
+        ? 'Complete'
+        : 'Pending';
     return KeyedSubtree(
       key: ObjectKey(entry),
       child: _manualTableRow(
@@ -782,7 +801,9 @@ class _HistoricalConsumptionScreenState
               ),
           ],
         ),
-        consumption: _manualReview
+        consumption: saved && _source == _Source.upload
+            ? Text('—', style: _secondary)
+            : _confirming
             ? Text(double.parse(entry.kwh.trim()).toStringAsFixed(2))
             : Align(
                 alignment: AlignmentDirectional.centerStart,
@@ -809,6 +830,7 @@ class _HistoricalConsumptionScreenState
                       ),
                       onChanged: (value) => setState(() {
                         entry.kwh = value;
+                        entry.uncertain = false;
                         _saveError = null;
                       }),
                       validator: MonthlyConsumption.validateKwh,
@@ -820,13 +842,15 @@ class _HistoricalConsumptionScreenState
           message: status,
           child: Icon(
             hasError
-                ? Icons.error_outline_rounded
-                : (complete
-                      ? Icons.check_circle_rounded
-                      : Icons.circle_outlined),
+                ? AppIcons.error
+                : uncertain
+                ? AppIcons.error
+                : (complete ? AppIcons.successBold : AppIcons.pending),
             size: 18,
             color: hasError
                 ? colors.error
+                : uncertain
+                ? warning
                 : (complete
                       ? LandingColors.secondary
                       : LandingColors.textSecondary),
@@ -835,122 +859,6 @@ class _HistoricalConsumptionScreenState
       ),
     );
   }
-
-  Widget _buildEntryCard() => GlassCard(
-    blur: 0,
-    child: Form(
-      key: _formKey,
-      autovalidateMode: _validateEdits
-          ? AutovalidateMode.onUserInteraction
-          : AutovalidateMode.disabled,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            _reviewing ? 'Review Historical Consumption' : 'Manual Input',
-            style: _title,
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Enter 6–120 new billing months. The latest six months in the combined history must be consecutive.',
-            style: _secondary,
-          ),
-          if (_reviewing)
-            Text(
-              'Fill in blank months and check scanned values against the bill.',
-              style: _secondary,
-            ),
-          if (_entries.length == 6)
-            TextButton(
-              onPressed: _saving ? null : _changeLatestMonth,
-              child: const Text('Choose Six-Month Period'),
-            ),
-          if (_loading)
-            const LinearProgressIndicator(
-              semanticsLabel: 'Checking saved billing months',
-            ),
-          if (_historyError case final error?) ...[
-            Text(error, style: _secondary),
-            TextButton(
-              onPressed: _loadSavedMonths,
-              child: const Text('Retry History Check'),
-            ),
-          ],
-          for (final (index, entry) in _entries.indexed)
-            _buildMonthInputRow(index, entry),
-          const SizedBox(height: 12),
-          if (_saveError case final error?)
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                error,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            ),
-          Wrap(
-            spacing: 12,
-            runSpacing: 8,
-            children: [
-              OutlinedButton.icon(
-                onPressed: _saving || _entries.length >= 120 ? null : _addMonth,
-                icon: const Icon(Icons.add),
-                label: Text('Add Month (${_entries.length}/120)'),
-              ),
-              FilledButton.icon(
-                onPressed: _saving || _loading ? null : _saveAll,
-                icon: const Icon(Icons.check_rounded),
-                label: Text(_saving ? 'Saving…' : 'Confirm and Save'),
-              ),
-            ],
-          ),
-        ],
-      ),
-    ),
-  );
-
-  Widget _buildMonthInputRow(int index, _HistoricalEntry entry) => Padding(
-    key: ObjectKey(entry),
-    padding: const EdgeInsets.only(top: 12),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: TextFormField(
-            initialValue: entry.month,
-            enabled: !_saving,
-            decoration: InputDecoration(
-              labelText: 'Billing Month ${index + 1}',
-              hintText: 'YYYY-MM',
-            ),
-            onChanged: (value) => entry.month = value,
-            validator: (value) => _validateMonth(value, entry),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: TextFormField(
-            initialValue: entry.kwh,
-            enabled: !_saving,
-            decoration: InputDecoration(labelText: 'Billed kWh ${index + 1}'),
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            onChanged: (value) => entry.kwh = value,
-            validator: MonthlyConsumption.validateKwh,
-          ),
-        ),
-        if (_entries.length > 6)
-          IconButton(
-            tooltip: 'Remove month ${index + 1}',
-            onPressed: _saving
-                ? null
-                : () => setState(() {
-                    _entries.remove(entry);
-                    _saveError = null;
-                  }),
-            icon: const Icon(Icons.remove_circle_outline),
-          ),
-      ],
-    ),
-  );
 }
 
 class _BillingPeriodDialog extends StatefulWidget {

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../screens/login_screen.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_colors.dart';
 
 class MinimalNavbar extends StatelessWidget {
@@ -162,7 +163,7 @@ class MinimalNavbar extends StatelessWidget {
 
   Widget _buildMobileMenu(BuildContext context) {
     return PopupMenuButton<String>(
-      icon: const Icon(Icons.menu_rounded, color: AppColors.textPrimary, size: 22),
+      icon: const Icon(AppIcons.menu, color: AppColors.textPrimary, size: 22),
       color: AppColors.card,
       elevation: 8,
       shape: RoundedRectangleBorder(
@@ -182,7 +183,7 @@ class MinimalNavbar extends StatelessWidget {
           value: 'features',
           child: Row(
             children: [
-              Icon(Icons.grid_view_rounded, size: 16, color: AppColors.cyan),
+              Icon(AppIcons.grid, size: 16, color: AppColors.cyan),
               SizedBox(width: 10),
               Text('Features', style: TextStyle(color: AppColors.textPrimary, fontSize: 13)),
             ],
@@ -192,7 +193,7 @@ class MinimalNavbar extends StatelessWidget {
           value: 'how_it_works',
           child: Row(
             children: [
-              Icon(Icons.auto_stories_rounded, size: 16, color: AppColors.purple),
+              Icon(AppIcons.guide, size: 16, color: AppColors.purple),
               SizedBox(width: 10),
               Text('How It Works', style: TextStyle(color: AppColors.textPrimary, fontSize: 13)),
             ],
@@ -202,7 +203,7 @@ class MinimalNavbar extends StatelessWidget {
           value: 'estimator',
           child: Row(
             children: [
-              Icon(Icons.calculate_rounded, size: 16, color: AppColors.emerald),
+              Icon(AppIcons.calculator, size: 16, color: AppColors.emerald),
               SizedBox(width: 10),
               Text('Live Estimator', style: TextStyle(color: AppColors.textPrimary, fontSize: 13)),
             ],
@@ -213,7 +214,7 @@ class MinimalNavbar extends StatelessWidget {
           value: 'signin',
           child: Row(
             children: [
-              Icon(Icons.login_rounded, size: 16, color: AppColors.textSecondary),
+              Icon(AppIcons.signIn, size: 16, color: AppColors.textSecondary),
               SizedBox(width: 10),
               Text('Sign In', style: TextStyle(color: AppColors.textSecondary, fontSize: 13)),
             ],
@@ -223,7 +224,7 @@ class MinimalNavbar extends StatelessWidget {
           value: 'register',
           child: Row(
             children: [
-              Icon(Icons.person_add_rounded, size: 16, color: AppColors.electricBlue),
+              Icon(AppIcons.register, size: 16, color: AppColors.electricBlue),
               SizedBox(width: 10),
               Text('Register Account', style: TextStyle(color: AppColors.electricBlue, fontSize: 13, fontWeight: FontWeight.w600)),
             ],

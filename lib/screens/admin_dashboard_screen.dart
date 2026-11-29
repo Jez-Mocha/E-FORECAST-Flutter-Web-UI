@@ -5,6 +5,7 @@ import '../landing/landing_widgets.dart'
 import '../models/auth_session.dart';
 import '../models/billing_data.dart';
 import '../services/api_service.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_effects.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_tokens.dart';
@@ -170,7 +171,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               const AppIconBadge(
-                icon: Icons.admin_panel_settings_outlined,
+                icon: AppIcons.admin,
                 size: 44,
               ),
               const SizedBox(width: AppSpacing.md),
@@ -260,7 +261,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     return [
       _section(
         title: 'User Management',
-        icon: Icons.people_outline_rounded,
+        icon: AppIcons.users,
         child: _records(
           future: _users,
           empty: 'No users found.',
@@ -279,7 +280,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       ),
       _section(
         title: 'Household Monitoring',
-        icon: Icons.home_work_outlined,
+        icon: AppIcons.households,
         child: _records(
           future: _households,
           empty: 'No households found.',
@@ -322,7 +323,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       ),
       _section(
         title: 'Consumption Records',
-        icon: Icons.speed_outlined,
+        icon: AppIcons.meter,
         child: _records(
           future: _consumption,
           empty: 'No meter readings found.',
@@ -349,7 +350,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       ),
       _section(
         title: 'Forecast Records',
-        icon: Icons.insights_outlined,
+        icon: AppIcons.insights,
         child: _records(
           future: _forecasts,
           empty: 'No forecasts found.',
@@ -385,7 +386,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       ),
       _section(
         title: 'Electricity Rates',
-        icon: Icons.bolt_outlined,
+        icon: AppIcons.electricity,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

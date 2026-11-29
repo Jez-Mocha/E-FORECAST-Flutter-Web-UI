@@ -102,6 +102,22 @@ void main() {
       ]) {
         expect(find.text(title), findsOneWidget);
       }
+      final historicalCard = find
+          .ancestor(
+            of: find.text('Historical Consumption'),
+            matching: find.byType(AnimatedContainer),
+          )
+          .first;
+      final gradient =
+          (tester.widget<AnimatedContainer>(historicalCard).decoration
+                      as BoxDecoration)
+                  .gradient!
+              as LinearGradient;
+      expect(gradient.colors, const [
+        Color(0xFF3730A3),
+        Color(0xFF4F35C5),
+        Color(0xFF7C3AED),
+      ]);
       final history = find.text('Add historical usage');
       await tester.ensureVisible(history);
       await tester.tap(history);

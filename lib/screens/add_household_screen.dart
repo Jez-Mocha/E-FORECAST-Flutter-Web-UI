@@ -10,6 +10,7 @@ import '../landing/landing_widgets.dart'
 import '../models/electricity_provider.dart';
 import '../models/household.dart';
 import '../services/api_service.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_tokens.dart';
 import '../theme/landing_colors.dart';
@@ -261,7 +262,7 @@ class _AddHouseholdScreenState extends State<AddHouseholdScreen> {
                   decoration: const InputDecoration(
                     labelText: 'Billing Cycle Day',
                     helperText: 'Managed by the administrator',
-                    prefixIcon: Icon(Icons.event_outlined),
+                    prefixIcon: Icon(AppIcons.billingCalendar),
                   ),
                   child: Text(
                     widget.editDetailsFor?.billingCycleDay?.toString() ??
@@ -273,7 +274,7 @@ class _AddHouseholdScreenState extends State<AddHouseholdScreen> {
                   controller: _nameCtrl,
                   label: 'Household Name',
                   hint: 'e.g. Family Home',
-                  icon: Icons.home_outlined,
+                  icon: AppIcons.home,
                   capitalization: TextCapitalization.words,
                   validator: _validateName,
                 ),
@@ -285,7 +286,7 @@ class _AddHouseholdScreenState extends State<AddHouseholdScreen> {
                   _field(
                     controller: _streetCtrl,
                     label: 'Street / Barangay',
-                    icon: Icons.signpost_outlined,
+                    icon: AppIcons.street,
                     capitalization: TextCapitalization.words,
                     validator: (v) =>
                         _validateAddressPart(v, 'Street / Barangay'),
@@ -293,7 +294,7 @@ class _AddHouseholdScreenState extends State<AddHouseholdScreen> {
                   _field(
                     controller: _cityCtrl,
                     label: 'City / Municipality',
-                    icon: Icons.location_city_outlined,
+                    icon: AppIcons.city,
                     capitalization: TextCapitalization.words,
                     validator: (v) =>
                         _validateAddressPart(v, 'City / Municipality'),
@@ -310,7 +311,7 @@ class _AddHouseholdScreenState extends State<AddHouseholdScreen> {
                       helperText: 'Managed by the administrator',
                       helperMaxLines: 2,
                       prefixIcon: Icon(
-                        Icons.payments_outlined,
+                        AppIcons.payment,
                         size: 18,
                         color: LandingColors.textSecondary,
                       ),
@@ -361,7 +362,7 @@ class _AddHouseholdScreenState extends State<AddHouseholdScreen> {
     helper: _meterLocked
         ? 'Meter number is locked because readings exist'
         : 'The number printed on your electric meter',
-    icon: Icons.speed_outlined,
+    icon: AppIcons.meter,
     capitalization: TextCapitalization.characters,
     validator: _validateMeterNumber,
     readOnly: _meterLocked,
@@ -374,7 +375,7 @@ class _AddHouseholdScreenState extends State<AddHouseholdScreen> {
         ? 'Unknown'
         : null,
     helper: _isEditing ? 'Leave blank to keep the saved count' : null,
-    icon: Icons.electrical_services_outlined,
+    icon: AppIcons.provider,
     keyboardType: TextInputType.number,
     validator: (value) {
       final text = value?.trim() ?? '';
@@ -398,7 +399,7 @@ class _AddHouseholdScreenState extends State<AddHouseholdScreen> {
       decoration: InputDecoration(
         labelText: 'Electricity Provider',
         prefixIcon: Icon(
-          Icons.bolt_rounded,
+          AppIcons.electricity,
           size: 18,
           color: LandingColors.textSecondary,
         ),
@@ -428,7 +429,7 @@ class _AddHouseholdScreenState extends State<AddHouseholdScreen> {
     label: 'Billing Cycle Day',
     hint: '1 to 31',
     helper: 'Day of the month (1–31)',
-    icon: Icons.event_outlined,
+    icon: AppIcons.billingCalendar,
     keyboardType: TextInputType.number,
     formatters: [FilteringTextInputFormatter.digitsOnly],
     last: true,
