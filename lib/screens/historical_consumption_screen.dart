@@ -301,7 +301,12 @@ class _HistoricalConsumptionScreenState
             const AppTopBar(),
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
+                padding: EdgeInsets.fromLTRB(
+                  AppLayout.pageGutter(context),
+                  8,
+                  AppLayout.pageGutter(context),
+                  32,
+                ),
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 820),
@@ -743,21 +748,26 @@ class _HistoricalConsumptionScreenState
     required Widget month,
     required Widget consumption,
     required Widget status,
-  }) => Padding(
-    padding: const EdgeInsetsDirectional.fromSTEB(12, 5, 16, 5),
-    child: Row(
-      children: [
-        Expanded(flex: 5, child: month),
-        const SizedBox(width: 8),
-        Expanded(flex: 4, child: consumption),
-        const SizedBox(width: 8),
-        SizedBox(
-          width: 48,
-          child: Align(alignment: AlignmentDirectional.center, child: status),
-        ),
-      ],
-    ),
-  );
+  }) {
+    final compact = AppLayout.isPhone(context);
+    return Padding(
+      padding: compact
+          ? const EdgeInsetsDirectional.fromSTEB(8, 5, 8, 5)
+          : const EdgeInsetsDirectional.fromSTEB(12, 5, 16, 5),
+      child: Row(
+        children: [
+          Expanded(flex: 5, child: month),
+          const SizedBox(width: 8),
+          Expanded(flex: 4, child: consumption),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: compact ? 42 : 48,
+            child: Align(alignment: AlignmentDirectional.center, child: status),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _buildManualRow(_HistoricalEntry entry) {
     final month = _manualMonth(entry);

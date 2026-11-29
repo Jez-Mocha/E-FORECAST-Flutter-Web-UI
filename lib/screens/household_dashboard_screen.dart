@@ -13,6 +13,7 @@ import '../widgets/app_back_link.dart';
 import '../widgets/app_components.dart';
 import '../widgets/app_message.dart';
 import '../widgets/app_top_bar.dart';
+import '../widgets/responsive_layout.dart';
 import 'add_household_screen.dart';
 import 'forecast_bill_screen.dart';
 import 'historical_consumption_screen.dart';
@@ -133,7 +134,12 @@ class _HouseholdDashboardScreenState extends State<HouseholdDashboardScreen> {
             const AppTopBar(),
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
+                padding: EdgeInsets.fromLTRB(
+                  AppLayout.pageGutter(context),
+                  8,
+                  AppLayout.pageGutter(context),
+                  32,
+                ),
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(
@@ -253,54 +259,58 @@ class _HouseholdHeader extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              const AppIconBadge(icon: AppIcons.homeBold, size: 60),
-              const SizedBox(width: 18),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      household.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: LandingColors.textPrimary,
-                        fontSize: 30,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.5,
-                        height: 1.15,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final compact = constraints.maxWidth < 600;
+              final identity = Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  const AppIconBadge(icon: AppIcons.homeBold, size: 60),
+                  const SizedBox(width: 18),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(
-                          AppIcons.location,
-                          size: 16,
-                          color: LandingColors.textSecondary,
-                        ),
-                        const SizedBox(width: 4),
-                        Flexible(
-                          child: Text(
-                            household.address,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: LandingColors.textSecondary,
-                              fontSize: AppText.body,
-                            ),
+                        Text(
+                          household.name,
+                          maxLines: compact ? 2 : 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: LandingColors.textPrimary,
+                            fontSize: 30,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.5,
+                            height: 1.15,
                           ),
+                        ),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            Icon(
+                              AppIcons.location,
+                              size: 16,
+                              color: LandingColors.textSecondary,
+                            ),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                household.address,
+                                maxLines: compact ? 2 : 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: LandingColors.textSecondary,
+                                  fontSize: AppText.body,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 16),
-              Wrap(
+                  ),
+                ],
+              );
+              final chips = Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 crossAxisAlignment: WrapCrossAlignment.center,
@@ -310,8 +320,27 @@ class _HouseholdHeader extends StatelessWidget {
                   if (household.isSample)
                     const SampleDataChip(label: 'Sample data'),
                 ],
-              ),
-            ],
+              );
+              if (compact) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    identity,
+                    if (chips.children.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      chips,
+                    ],
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(child: identity),
+                  const SizedBox(width: 16),
+                  chips,
+                ],
+              );
+            },
           ),
           const SizedBox(height: 22),
           Divider(color: LandingColors.border, height: 1),
@@ -326,43 +355,34 @@ class _HouseholdHeader extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          ResponsiveCardGrid(
+            maxColumns: 4,
+            minCardWidth: 166,
+            gap: 14,
             children: [
-              Expanded(
-                child: _DetailTile(
-                  icon: AppIcons.appliances,
-                  label: 'Appliances',
-                  value: appliances?.toString(),
-                  unit: appliances == 1 ? 'appliance' : 'appliances',
-                  missingLabel: 'Unknown',
-                ),
+              _DetailTile(
+                icon: AppIcons.appliances,
+                label: 'Appliances',
+                value: appliances?.toString(),
+                unit: appliances == 1 ? 'appliance' : 'appliances',
+                missingLabel: 'Unknown',
               ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: _DetailTile(
-                  icon: AppIcons.electricity,
-                  label: 'Electricity provider',
-                  value: household.provider.trim().isEmpty
-                      ? null
-                      : household.provider.trim(),
-                ),
+              _DetailTile(
+                icon: AppIcons.electricity,
+                label: 'Electricity provider',
+                value: household.provider.trim().isEmpty
+                    ? null
+                    : household.provider.trim(),
               ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: _HouseholdRateTile(
-                  key: ValueKey((household.id, household.provider)),
-                  household: household,
-                ),
+              _HouseholdRateTile(
+                key: ValueKey((household.id, household.provider)),
+                household: household,
               ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: _DetailTile(
-                  icon: AppIcons.billingCalendar,
-                  label: 'Billing cycle',
-                  value: billingDay == null ? null : 'Day $billingDay',
-                  unit: 'of the month',
-                ),
+              _DetailTile(
+                icon: AppIcons.billingCalendar,
+                label: 'Billing cycle',
+                value: billingDay == null ? null : 'Day $billingDay',
+                unit: 'of the month',
               ),
             ],
           ),
@@ -393,12 +413,14 @@ class _MeterChip extends StatelessWidget {
         children: [
           Icon(AppIcons.meterBold, size: 15, color: LandingColors.primary),
           const SizedBox(width: 6),
-          Text(
-            'Meter $meter',
-            style: TextStyle(
-              color: LandingColors.primary,
-              fontSize: 12.5,
-              fontWeight: FontWeight.w700,
+          Flexible(
+            child: Text(
+              'Meter $meter',
+              style: TextStyle(
+                color: LandingColors.primary,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ],
@@ -563,11 +585,7 @@ class _InfoNote extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Row(
         children: [
-          Icon(
-            AppIcons.info,
-            size: 16,
-            color: LandingColors.textSecondary,
-          ),
+          Icon(AppIcons.info, size: 16, color: LandingColors.textSecondary),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -677,7 +695,7 @@ class _ToolGrid extends StatelessWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            group(entryCards, 610),
+            group(entryCards, 840),
             const SizedBox(height: gap),
             group(reportCards, 690),
           ],
@@ -727,6 +745,69 @@ class _PrimaryToolCardState extends State<_PrimaryToolCard> {
     final onPrimary = violet ? Colors.white : LandingColors.onPrimary;
     final accent = violet ? _violetAccent : LandingColors.primary;
 
+    final compact = AppLayout.isPhone(context);
+    final badge = Container(
+      width: 64,
+      height: 64,
+      decoration: BoxDecoration(
+        color: onPrimary.withValues(alpha: violet ? 0.13 : 0.18),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: onPrimary.withValues(alpha: violet ? 0.24 : 0.28),
+        ),
+      ),
+      child: Icon(widget.icon, color: onPrimary, size: 34),
+    );
+    final copy = Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            widget.title,
+            style: TextStyle(
+              color: onPrimary,
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.3,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            widget.description,
+            style: TextStyle(
+              color: violet
+                  ? const Color(0xFFF3E8FF)
+                  : onPrimary.withValues(alpha: 0.9),
+              fontSize: 14.5,
+              height: 1.45,
+            ),
+          ),
+        ],
+      ),
+    );
+    final action = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
+      decoration: BoxDecoration(
+        color: onPrimary,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            widget.actionLabel,
+            style: TextStyle(
+              color: accent,
+              fontSize: 14.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Icon(AppIcons.forward, size: 18, color: accent),
+        ],
+      ),
+    );
+
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hover = true),
@@ -752,83 +833,33 @@ class _PrimaryToolCardState extends State<_PrimaryToolCard> {
             borderRadius: radius,
             onTap: widget.onTap,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 26),
-              child: Row(
-                children: [
-                  Container(
-                    width: 64,
-                    height: 64,
-                    decoration: BoxDecoration(
-                      color: onPrimary.withValues(alpha: violet ? 0.13 : 0.18),
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(
-                        color: onPrimary.withValues(
-                          alpha: violet ? 0.24 : 0.28,
-                        ),
-                      ),
-                    ),
-                    child: Icon(widget.icon, color: onPrimary, size: 34),
-                  ),
-                  const SizedBox(width: 22),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+              padding: compact
+                  ? const EdgeInsets.all(16)
+                  : const EdgeInsets.symmetric(horizontal: 28, vertical: 26),
+              child: compact
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text(
-                          widget.title,
-                          style: TextStyle(
-                            color: onPrimary,
-                            fontSize: 22,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.3,
-                          ),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [badge, const SizedBox(width: 12), copy],
                         ),
-                        const SizedBox(height: 6),
-                        Text(
-                          widget.description,
-                          style: TextStyle(
-                            color: violet
-                                ? const Color(0xFFF3E8FF)
-                                : onPrimary.withValues(alpha: 0.9),
-                            fontSize: 14.5,
-                            height: 1.45,
-                          ),
+                        const SizedBox(height: 12),
+                        Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: action,
                         ),
                       ],
-                    ),
-                  ),
-                  const SizedBox(width: 24),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 13,
-                    ),
-                    decoration: BoxDecoration(
-                      color: onPrimary,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
+                    )
+                  : Row(
                       children: [
-                        Text(
-                          widget.actionLabel,
-                          style: TextStyle(
-                            color: accent,
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Icon(
-                          AppIcons.forward,
-                          size: 18,
-                          color: accent,
-                        ),
+                        badge,
+                        const SizedBox(width: 22),
+                        copy,
+                        const SizedBox(width: 24),
+                        action,
                       ],
                     ),
-                  ),
-                ],
-              ),
             ),
           ),
         ),

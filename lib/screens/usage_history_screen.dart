@@ -17,6 +17,7 @@ import '../theme/landing_colors.dart';
 import '../widgets/app_back_link.dart';
 import '../widgets/app_message.dart';
 import '../widgets/app_top_bar.dart';
+import '../widgets/responsive_layout.dart';
 import '../widgets/app_components.dart' show AppPillTabs;
 import '../widgets/monthly_usage_panel.dart';
 
@@ -190,45 +191,38 @@ class _UsageHistoryScreenState extends State<UsageHistoryScreen> {
   Widget _buildHeader() {
     final hasServerId = widget.household.id != null;
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Usage History',
-                style: TextStyle(
-                  color: LandingColors.textPrimary,
-                  fontSize: AppText.pageTitle,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.3,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                _showMonthly
-                    ? 'Saved electricity bills for ${widget.household.name}, newest first.'
-                    : 'Saved meter readings for ${widget.household.name}, newest first.',
-                style: TextStyle(
-                  color: LandingColors.textSecondary,
-                  fontSize: AppText.body,
-                  height: 1.5,
-                ),
-              ),
-            ],
+    return ResponsiveHeader(
+      title: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Usage History',
+            style: TextStyle(
+              color: LandingColors.textPrimary,
+              fontSize: AppText.pageTitle,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.3,
+            ),
           ),
-        ),
-        // Nothing to refresh if the household is not saved on the server.
-        if (hasServerId) ...[
-          const SizedBox(width: AppSpacing.lg),
-          LandingSecondaryButton(
-            label: !_showMonthly && _isLoading ? 'Loading…' : 'Refresh',
-            onPressed: !_showMonthly && _isLoading ? null : _refresh,
+          const SizedBox(height: 6),
+          Text(
+            _showMonthly
+                ? 'Saved electricity bills for ${widget.household.name}, newest first.'
+                : 'Saved meter readings for ${widget.household.name}, newest first.',
+            style: TextStyle(
+              color: LandingColors.textSecondary,
+              fontSize: AppText.body,
+              height: 1.5,
+            ),
           ),
         ],
-      ],
+      ),
+      action: hasServerId
+          ? LandingSecondaryButton(
+              label: !_showMonthly && _isLoading ? 'Loading…' : 'Refresh',
+              onPressed: !_showMonthly && _isLoading ? null : _refresh,
+            )
+          : null,
     );
   }
 
@@ -358,26 +352,20 @@ class _UsageHistoryScreenState extends State<UsageHistoryScreen> {
     final count = _records.length;
     final totalKwh = _records.fold<double>(0, (sum, r) => sum + r.kwh);
 
-    // Note: this must NOT use CrossAxisAlignment.stretch. The page scrolls,
-    // so its height is unlimited, and "stretch" cannot work with that.
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return ResponsiveCardGrid(
+      maxColumns: 2,
+      minCardWidth: 170,
       children: [
-        Expanded(
-          child: LandingStatTile(
-            label: 'Total Readings',
-            value: '$count',
-            caption: count == 1 ? 'Saved reading' : 'Saved readings',
-          ),
+        LandingStatTile(
+          label: 'Total Readings',
+          value: '$count',
+          caption: count == 1 ? 'Saved reading' : 'Saved readings',
         ),
-        const SizedBox(width: AppSpacing.lg),
-        Expanded(
-          child: LandingStatTile(
-            label: 'Total Usage',
-            value: '${totalKwh.toStringAsFixed(2)} kWh',
-            caption: 'Across all saved readings',
-            highlight: true,
-          ),
+        LandingStatTile(
+          label: 'Total Usage',
+          value: '${totalKwh.toStringAsFixed(2)} kWh',
+          caption: 'Across all saved readings',
+          highlight: true,
         ),
       ],
     );
@@ -393,41 +381,46 @@ class _UsageHistoryScreenState extends State<UsageHistoryScreen> {
         // Clips the header background to the card's rounded corners.
         child: ClipRRect(
           borderRadius: BorderRadius.circular(LandingRadius.card - 1),
-          child: Table(
-            columnWidths: const {
-              0: FlexColumnWidth(1.4),
-              1: FlexColumnWidth(1.2),
-              2: FlexColumnWidth(1.2),
-              3: FlexColumnWidth(1),
-            },
-            defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-            border: TableBorder(
-              horizontalInside: BorderSide(color: LandingColors.border),
-            ),
-            children: [
-              TableRow(
-                decoration: BoxDecoration(color: LandingColors.backgroundSoft),
-                children: [
-                  _cell('Date', header: true),
-                  _cell('Previous Reading', header: true, right: true),
-                  _cell('Current Reading', header: true, right: true),
-                  _cell('Used (kWh)', header: true, right: true),
-                ],
+          child: ScrollableDataTable(
+            minWidth: 480,
+            child: Table(
+              columnWidths: const {
+                0: FlexColumnWidth(1.4),
+                1: FlexColumnWidth(1.2),
+                2: FlexColumnWidth(1.2),
+                3: FlexColumnWidth(1),
+              },
+              defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+              border: TableBorder(
+                horizontalInside: BorderSide(color: LandingColors.border),
               ),
-              for (final record in _records)
+              children: [
                 TableRow(
+                  decoration: BoxDecoration(
+                    color: LandingColors.backgroundSoft,
+                  ),
                   children: [
-                    _cell(_displayDate(record.date)),
-                    _cell(_formatReading(record.meterPrevious), right: true),
-                    _cell(_formatReading(record.meterCurrent), right: true),
-                    _cell(
-                      record.kwh.toStringAsFixed(2),
-                      right: true,
-                      strong: true,
-                    ),
+                    _cell('Date', header: true),
+                    _cell('Previous Reading', header: true, right: true),
+                    _cell('Current Reading', header: true, right: true),
+                    _cell('Used (kWh)', header: true, right: true),
                   ],
                 ),
-            ],
+                for (final record in _records)
+                  TableRow(
+                    children: [
+                      _cell(_displayDate(record.date)),
+                      _cell(_formatReading(record.meterPrevious), right: true),
+                      _cell(_formatReading(record.meterCurrent), right: true),
+                      _cell(
+                        record.kwh.toStringAsFixed(2),
+                        right: true,
+                        strong: true,
+                      ),
+                    ],
+                  ),
+              ],
+            ),
           ),
         ),
       ),

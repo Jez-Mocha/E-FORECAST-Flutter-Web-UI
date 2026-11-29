@@ -11,8 +11,10 @@ import '../theme/app_tokens.dart';
 import '../theme/landing_colors.dart';
 import '../widgets/app_components.dart';
 import '../widgets/app_message.dart';
+import '../widgets/app_top_bar.dart';
 import '../widgets/dashboard_sidebar.dart';
 import '../widgets/household_card.dart';
+import '../widgets/responsive_layout.dart';
 import '../widgets/welcome_greeting.dart';
 import 'add_household_screen.dart';
 import 'home_screen.dart';
@@ -164,28 +166,75 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final compact =
+        MediaQuery.sizeOf(context).width < AppLayout.minDesktopWidth;
+    final gutter = AppLayout.pageGutter(context);
     return Theme(
       data: AppTheme.lightTheme,
       child: Scaffold(
         backgroundColor: Colors.transparent,
+        drawer: compact
+            ? Drawer(
+                width: DashboardSidebar.width + AppSpacing.lg,
+                backgroundColor: LandingColors.surface,
+                child: SafeArea(
+                  child: Builder(
+                    builder: (drawerContext) {
+                      void closeDrawer() => Navigator.of(drawerContext).pop();
+                      return DashboardSidebar(
+                        onCurrent: closeDrawer,
+                        onAddHousehold: () {
+                          closeDrawer();
+                          _addHousehold();
+                        },
+                        onProfile: () {
+                          closeDrawer();
+                          _openProfile();
+                        },
+                        onLogout: () {
+                          closeDrawer();
+                          _logout();
+                        },
+                      );
+                    },
+                  ),
+                ),
+              )
+            : null,
         body: AppBackground(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // Left: glass sidebar with navigation and Electricity Rates.
-              DashboardSidebar(onAddHousehold: _addHousehold),
+              if (!compact) DashboardSidebar(onAddHousehold: _addHousehold),
 
               // Right: top bar, then the scrolling page content.
               Expanded(
                 child: Column(
                   children: [
-                    _DashboardTopBar(
-                      onProfile: _openProfile,
-                      onLogout: _logout,
-                    ),
+                    if (compact)
+                      AppTopBar(
+                        leading: Builder(
+                          builder: (context) => IconButton(
+                            icon: const Icon(AppIcons.menu),
+                            tooltip: 'Open dashboard menu',
+                            onPressed: () => Scaffold.of(context).openDrawer(),
+                          ),
+                        ),
+                      )
+                    else
+                      _DashboardTopBar(
+                        onProfile: _openProfile,
+                        onLogout: _logout,
+                      ),
                     Expanded(
                       child: SingleChildScrollView(
-                        padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
+                        padding: EdgeInsets.fromLTRB(
+                          gutter,
+                          compact ? 16 : 8,
+                          gutter,
+                          32,
+                        ),
                         child: Center(
                           child: ConstrainedBox(
                             constraints: const BoxConstraints(
@@ -194,6 +243,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
+                                if (compact) ...[
+                                  const _HouseholdsHeading(),
+                                  const SizedBox(height: AppSpacing.lg),
+                                ],
                                 const WelcomeGreeting(),
                                 const SizedBox(height: 20),
 
@@ -450,37 +503,9 @@ class _DashboardTopBar extends StatelessWidget {
             ),
             child: Row(
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'My Households',
-                        style: TextStyle(
-                          color: LandingColors.textPrimary,
-                          fontSize: AppText.pageTitle,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.4,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Manage the households registered to your account.',
-                        style: TextStyle(
-                          color: LandingColors.textSecondary,
-                          fontSize: 14,
-                          height: 1.5,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                const Expanded(child: _HouseholdsHeading()),
                 const SizedBox(width: 16),
-                _pill(
-                  AppIcons.profile,
-                  'Profile / Settings',
-                  onProfile,
-                ),
+                _pill(AppIcons.profile, 'Profile / Settings', onProfile),
                 const SizedBox(width: 10),
                 _pill(AppIcons.signOut, 'Logout', onLogout),
               ],
@@ -508,6 +533,36 @@ class _DashboardTopBar extends StatelessWidget {
   }
 }
 
+class _HouseholdsHeading extends StatelessWidget {
+  const _HouseholdsHeading();
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        'My Households',
+        style: TextStyle(
+          color: LandingColors.textPrimary,
+          fontSize: AppText.pageTitle,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -0.4,
+        ),
+      ),
+      const SizedBox(height: 4),
+      Text(
+        'Manage the households registered to your account.',
+        style: TextStyle(
+          color: LandingColors.textSecondary,
+          fontSize: 14,
+          height: 1.5,
+        ),
+      ),
+    ],
+  );
+}
+
 /// Three colorful cards. Every number comes from the households that are
 /// already loaded. There is no consumption data on this screen, so there
 /// are no usage numbers or sparklines here.
@@ -525,54 +580,47 @@ class _MetricsRow extends StatelessWidget {
         .length;
     final tone = LandingColors.textSecondary;
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return ResponsiveCardGrid(
+      maxColumns: 3,
+      minCardWidth: 212,
       children: [
-        Expanded(
-          child: AppMetricCard(
-            icon: AppIcons.householdsBold,
-            accent: AppAccent.blue,
-            label: 'Households',
-            value: '$total',
-            trend: 'Registered to your account',
-            trendColor: tone,
-          ),
+        AppMetricCard(
+          icon: AppIcons.householdsBold,
+          accent: AppAccent.blue,
+          label: 'Households',
+          value: '$total',
+          trend: 'Registered to your account',
+          trendColor: tone,
         ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: AppMetricCard(
-            icon: AppIcons.meterBold,
-            accent: AppAccent.green,
-            label: 'Meter numbers',
-            value: '$withMeter / $total',
-            trend: 'Households with a meter number',
-            trendColor: tone,
-          ),
+        AppMetricCard(
+          icon: AppIcons.meterBold,
+          accent: AppAccent.green,
+          label: 'Meter numbers',
+          value: '$withMeter / $total',
+          trend: 'Households with a meter number',
+          trendColor: tone,
         ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: AppMetricCard(
-            icon: AppIcons.add,
-            accent: AppAccent.orange,
-            label: 'Quick action',
-            value: 'Add Household',
-            trend: 'Register another household',
-            trendColor: tone,
-            trailing: Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: LandingColors.surface,
-              ),
-              child: Icon(
-                AppIcons.forward,
-                size: 16,
-                color: LandingColors.orange,
-              ),
+        AppMetricCard(
+          icon: AppIcons.add,
+          accent: AppAccent.orange,
+          label: 'Quick action',
+          value: 'Add Household',
+          trend: 'Register another household',
+          trendColor: tone,
+          trailing: Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: LandingColors.surface,
             ),
-            onTap: onAddHousehold,
+            child: Icon(
+              AppIcons.forward,
+              size: 16,
+              color: LandingColors.orange,
+            ),
           ),
+          onTap: onAddHousehold,
         ),
       ],
     );

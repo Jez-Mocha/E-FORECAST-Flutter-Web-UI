@@ -620,6 +620,9 @@ class _ForecastPanel extends StatelessWidget {
     final action = content.action;
 
     return LandingCard(
+      padding: AppLayout.isPhone(context)
+          ? const EdgeInsets.all(AppSpacing.lg)
+          : const EdgeInsets.all(AppSpacing.xl),
       borderColor: Color.alphaBlend(
         accent.withValues(alpha: 0.22),
         LandingColors.border,

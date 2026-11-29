@@ -32,49 +32,69 @@ class WelcomeGreeting extends StatelessWidget {
         border: Border.all(color: LandingColors.glassBorder),
         boxShadow: AppEffects.raised,
       ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(32, 28, 16, 28),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    greeting,
-                    style: TextStyle(
-                      color: LandingColors.textPrimary,
-                      fontSize: 28,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.4,
-                    ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final compact = constraints.maxWidth < 520;
+          final copy = Padding(
+            padding: compact
+                ? const EdgeInsets.fromLTRB(20, 20, 20, 0)
+                : const EdgeInsets.fromLTRB(32, 28, 16, 28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  greeting,
+                  style: TextStyle(
+                    color: LandingColors.textPrimary,
+                    fontSize: 28,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.4,
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Keep an eye on your electricity usage today, so your '
-                    'next bill holds no surprises.',
-                    style: TextStyle(
-                      color: LandingColors.textSecondary,
-                      fontSize: 14,
-                      height: 1.5,
-                    ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Keep an eye on your electricity usage today, so your '
+                  'next bill holds no surprises.',
+                  style: TextStyle(
+                    color: LandingColors.textSecondary,
+                    fontSize: 14,
+                    height: 1.5,
                   ),
-                  const SizedBox(height: 18),
-                  Container(
-                    width: 44,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      gradient: LandingColors.energyGradient,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
+                ),
+                const SizedBox(height: 18),
+                Container(
+                  width: 44,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    gradient: LandingColors.energyGradient,
+                    borderRadius: BorderRadius.circular(2),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ),
-          const _EnergyIllustration(),
-        ],
+          );
+          if (compact) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                copy,
+                const Center(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: _EnergyIllustration(),
+                  ),
+                ),
+              ],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: copy),
+              const _EnergyIllustration(),
+            ],
+          );
+        },
       ),
     );
   }

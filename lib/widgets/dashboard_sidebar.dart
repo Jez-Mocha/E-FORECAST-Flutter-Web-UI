@@ -22,8 +22,17 @@ class DashboardSidebar extends StatelessWidget {
 
   /// Opens the existing Add Household screen.
   final VoidCallback onAddHousehold;
+  final VoidCallback? onCurrent;
+  final VoidCallback? onProfile;
+  final VoidCallback? onLogout;
 
-  const DashboardSidebar({super.key, required this.onAddHousehold});
+  const DashboardSidebar({
+    super.key,
+    required this.onAddHousehold,
+    this.onCurrent,
+    this.onProfile,
+    this.onLogout,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -56,10 +65,11 @@ class DashboardSidebar extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             const _GroupLabel('MENU'),
-                            const AppNavItem(
+                            AppNavItem(
                               icon: AppIcons.householdsBold,
                               label: 'My Households',
                               selected: true,
+                              onTap: onCurrent,
                             ),
                             const SizedBox(height: 4),
                             AppNavItem(
@@ -67,6 +77,18 @@ class DashboardSidebar extends StatelessWidget {
                               label: 'Add Household',
                               onTap: onAddHousehold,
                             ),
+                            if (onProfile case final openProfile?)
+                              AppNavItem(
+                                icon: AppIcons.profile,
+                                label: 'Profile / Settings',
+                                onTap: openProfile,
+                              ),
+                            if (onLogout case final logout?)
+                              AppNavItem(
+                                icon: AppIcons.signOut,
+                                label: 'Logout',
+                                onTap: logout,
+                              ),
                             const SizedBox(height: 20),
                           ],
                         ),

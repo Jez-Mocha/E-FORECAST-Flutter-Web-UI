@@ -20,6 +20,7 @@ import '../theme/landing_colors.dart';
 import '../widgets/app_back_link.dart';
 import '../widgets/app_message.dart';
 import '../widgets/app_top_bar.dart';
+import '../widgets/responsive_layout.dart';
 import '../widgets/app_components.dart' show AppPillTabs;
 import '../widgets/monthly_usage_panel.dart';
 
@@ -280,72 +281,85 @@ class _UsageMonitoringScreenState extends State<UsageMonitoringScreen> {
   Widget _buildHeader() {
     final hasServerId = widget.household.id != null;
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Usage Monitoring',
-                style: TextStyle(
-                  color: LandingColors.textPrimary,
-                  fontSize: AppText.pageTitle,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.3,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Review electricity consumption over time for '
-                '${widget.household.name}.',
-                style: TextStyle(
-                  color: LandingColors.textSecondary,
-                  fontSize: AppText.body,
-                  height: 1.5,
-                ),
-              ),
-            ],
+    return ResponsiveHeader(
+      title: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Usage Monitoring',
+            style: TextStyle(
+              color: LandingColors.textPrimary,
+              fontSize: AppText.pageTitle,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.3,
+            ),
           ),
-        ),
-        // Nothing to refresh if the household is not saved on the server.
-        if (hasServerId) ...[
-          const SizedBox(width: AppSpacing.lg),
-          LandingSecondaryButton(
-            label: !_showMonthly && _isLoading ? 'Loading…' : 'Refresh',
-            onPressed: !_showMonthly && _isLoading ? null : _refresh,
+          const SizedBox(height: 6),
+          Text(
+            'Review electricity consumption over time for '
+            '${widget.household.name}.',
+            style: TextStyle(
+              color: LandingColors.textSecondary,
+              fontSize: AppText.body,
+              height: 1.5,
+            ),
           ),
         ],
-      ],
+      ),
+      action: hasServerId
+          ? LandingSecondaryButton(
+              label: !_showMonthly && _isLoading ? 'Loading…' : 'Refresh',
+              onPressed: !_showMonthly && _isLoading ? null : _refresh,
+            )
+          : null,
     );
   }
 
   /// The three period buttons and the dates they cover.
   Widget _buildPeriodSelector() {
-    return Row(
-      children: [
-        for (final period in _UsagePeriod.values) ...[
-          _PeriodChip(
-            label: period.label,
-            selected: period == _period,
-            onTap: () => _selectPeriod(period),
-          ),
-          const SizedBox(width: AppSpacing.sm),
-        ],
-        Expanded(
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: Text(
-              '${_fullDate(_rangeStart)} to ${_fullDate(_rangeEnd)}',
-              style: TextStyle(
-                color: LandingColors.textSecondary,
-                fontSize: AppText.caption,
-              ),
-            ),
-          ),
+    final periods = [
+      for (final period in _UsagePeriod.values)
+        _PeriodChip(
+          label: period.label,
+          selected: period == _period,
+          onTap: () => _selectPeriod(period),
         ),
-      ],
+    ];
+    final range = Text(
+      '${_fullDate(_rangeStart)} to ${_fullDate(_rangeEnd)}',
+      style: TextStyle(
+        color: LandingColors.textSecondary,
+        fontSize: AppText.caption,
+      ),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final chips = Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          children: periods,
+        );
+        final scale = MediaQuery.textScalerOf(context).scale(13) / 13;
+        if (constraints.maxWidth < 560 * scale) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              chips,
+              const SizedBox(height: AppSpacing.sm),
+              range,
+            ],
+          );
+        }
+        return Row(
+          children: [
+            chips,
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Align(alignment: Alignment.centerRight, child: range),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -522,28 +536,10 @@ class _UsageMonitoringScreenState extends State<UsageMonitoringScreen> {
       ),
     ];
 
-    return Column(
-      children: [
-        _buildTileRow(tiles.sublist(0, 3)),
-        const SizedBox(height: AppSpacing.lg),
-        _buildTileRow(tiles.sublist(3)),
-      ],
-    );
-  }
-
-  /// A row with three equal slots. A row with fewer tiles leaves the rest
-  /// empty so the tiles keep the same width in both rows.
-  Widget _buildTileRow(List<Widget> tiles) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (var i = 0; i < 3; i++) ...[
-          if (i > 0) const SizedBox(width: AppSpacing.lg),
-          Expanded(
-            child: i < tiles.length ? tiles[i] : const SizedBox.shrink(),
-          ),
-        ],
-      ],
+    return ResponsiveCardGrid(
+      maxColumns: 3,
+      minCardWidth: 170,
+      children: tiles,
     );
   }
 
@@ -555,7 +551,7 @@ class _UsageMonitoringScreenState extends State<UsageMonitoringScreen> {
     return SizedBox(
       width: double.infinity,
       child: LandingCard(
-        padding: const EdgeInsets.all(24),
+        padding: EdgeInsets.all(AppLayout.pageGutter(context)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -569,8 +565,9 @@ class _UsageMonitoringScreenState extends State<UsageMonitoringScreen> {
             ),
             const SizedBox(height: 4),
             Text(
-              'Each bar is one saved reading, in kWh. Hover over a bar to '
-              'see its date and exact value.',
+              MediaQuery.sizeOf(context).width < AppLayout.minDesktopWidth
+                  ? 'Each bar is one saved reading, in kWh. Tap or hover over a bar to see its date and exact value.'
+                  : 'Each bar is one saved reading, in kWh. Hover over a bar to see its date and exact value.',
               style: TextStyle(
                 color: LandingColors.textSecondary,
                 fontSize: AppText.caption,
@@ -614,7 +611,10 @@ class _PeriodChip extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          padding: EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: AppLayout.isPhone(context) ? 15 : 10,
+          ),
           child: Text(
             label,
             style: TextStyle(
@@ -638,8 +638,6 @@ class _UsageBarChart extends StatelessWidget {
 
   const _UsageBarChart({required this.records});
 
-  static const double _chartHeight = 300;
-  static const double _yAxisWidth = 56;
   static const double _labelRowHeight = 28;
 
   // The scale has this many equal steps (so 5 lines including zero).
@@ -652,6 +650,8 @@ class _UsageBarChart extends StatelessWidget {
   Widget build(BuildContext context) {
     final count = records.length;
     final highest = records.fold<double>(0, (m, r) => math.max(m, r.kwh));
+    final compact = AppLayout.isPhone(context);
+    final textScale = MediaQuery.textScalerOf(context).scale(11) / 11;
 
     // A tidy step size, so the scale shows round numbers (for example
     // 0, 5, 10, 15, 20) and the tallest bar always fits.
@@ -661,12 +661,12 @@ class _UsageBarChart extends StatelessWidget {
     // The chart has a fixed height, so "stretch" is safe here even though
     // the page scrolls.
     return SizedBox(
-      height: _chartHeight,
+      height: compact ? 232 : 300,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SizedBox(
-            width: _yAxisWidth,
+            width: compact ? 48 : 56,
             child: Column(
               children: [
                 Expanded(child: _buildYAxis(step)),
@@ -681,18 +681,36 @@ class _UsageBarChart extends StatelessWidget {
 
                 // Show a date label only every few bars when bars are narrow,
                 // so the labels never overlap.
-                final labelEvery = math.max(1, (64 / slotWidth).ceil());
+                final labelEvery = math.max(
+                  1,
+                  ((compact ? 48 * textScale : 64) / slotWidth).ceil(),
+                );
 
                 return Column(
                   children: [
-                    Expanded(child: _buildPlot(axisMax, slotWidth)),
+                    Expanded(
+                      child: _buildPlot(
+                        axisMax,
+                        slotWidth,
+                        compact: compact,
+                        textScale: textScale,
+                      ),
+                    ),
                     SizedBox(
                       height: _labelRowHeight,
-                      child: Row(
-                        children: [
-                          for (var i = 0; i < count; i++)
-                            Expanded(child: _buildDateLabel(i, labelEvery)),
-                        ],
+                      child: ClipRect(
+                        child: Row(
+                          children: [
+                            for (var i = 0; i < count; i++)
+                              Expanded(
+                                child: _buildDateLabel(
+                                  i,
+                                  labelEvery,
+                                  compact: compact,
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ],
@@ -735,11 +753,20 @@ class _UsageBarChart extends StatelessWidget {
   }
 
   /// The grid lines and the bars.
-  Widget _buildPlot(double axisMax, double slotWidth) {
+  Widget _buildPlot(
+    double axisMax,
+    double slotWidth, {
+    required bool compact,
+    required double textScale,
+  }) {
     return LayoutBuilder(
       builder: (context, constraints) {
         final plotHeight = constraints.maxHeight;
-        final showValues = records.length <= _maxBarsWithValues;
+        final tapForDetails =
+            MediaQuery.sizeOf(context).width < AppLayout.minDesktopWidth;
+        final showValues =
+            records.length <= _maxBarsWithValues &&
+            (!compact || slotWidth >= 48 * textScale);
         final barWidth = math.min(36.0, slotWidth * 0.62);
 
         return Stack(
@@ -762,6 +789,7 @@ class _UsageBarChart extends StatelessWidget {
                       plotHeight,
                       barWidth,
                       showValues,
+                      tapForDetails: tapForDetails,
                     ),
                   ),
               ],
@@ -778,8 +806,9 @@ class _UsageBarChart extends StatelessWidget {
     double axisMax,
     double plotHeight,
     double barWidth,
-    bool showValue,
-  ) {
+    bool showValue, {
+    required bool tapForDetails,
+  }) {
     final fraction = axisMax <= 0
         ? 0.0
         : (record.kwh / axisMax).clamp(0.0, 1.0).toDouble();
@@ -793,6 +822,7 @@ class _UsageBarChart extends StatelessWidget {
       message:
           '${_fullDate(record.date)}\n${record.kwh.toStringAsFixed(2)} kWh',
       preferBelow: false,
+      triggerMode: tapForDetails ? TooltipTriggerMode.tap : null,
       child: Stack(
         clipBehavior: Clip.none,
         fit: StackFit.expand,
@@ -832,13 +862,16 @@ class _UsageBarChart extends StatelessWidget {
   }
 
   /// The date under a bar. Bars that are skipped get an empty space.
-  Widget _buildDateLabel(int index, int labelEvery) {
+  Widget _buildDateLabel(int index, int labelEvery, {required bool compact}) {
     if (index % labelEvery != 0) return const SizedBox.shrink();
 
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       // Lets the label be a little wider than a narrow bar slot.
       child: OverflowBox(
+        alignment: compact && index == 0
+            ? AlignmentDirectional.centerStart
+            : Alignment.center,
         minWidth: 0,
         maxWidth: 72,
         child: Text(

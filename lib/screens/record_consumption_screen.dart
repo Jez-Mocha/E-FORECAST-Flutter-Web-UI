@@ -249,7 +249,12 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
               const AppTopBar(),
               Expanded(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
+                  padding: EdgeInsets.fromLTRB(
+                    AppLayout.pageGutter(context),
+                    8,
+                    AppLayout.pageGutter(context),
+                    32,
+                  ),
                   child: Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(
@@ -282,7 +287,16 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
   Widget _buildWorkspace() {
     return LayoutBuilder(
       builder: (context, constraints) {
-        if (constraints.maxWidth < 900) return _buildFormCard();
+        if (constraints.maxWidth < 900) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildFormCard(),
+              const SizedBox(height: AppSpacing.xl),
+              _buildSidePanel(),
+            ],
+          );
+        }
         return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -336,7 +350,9 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
   Widget _buildFormCard() {
     return GlassCard(
       blur: 0,
-      padding: const EdgeInsets.fromLTRB(28, 26, 28, 28),
+      padding: AppLayout.isPhone(context)
+          ? const EdgeInsets.all(AppSpacing.lg)
+          : const EdgeInsets.fromLTRB(28, 26, 28, 28),
       child: Form(
         key: _formKey,
         // Prefilling saved values must not show errors before the user submits.
@@ -539,11 +555,7 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
         ),
         suffixIcon: onTap == null
             ? null
-            : Icon(
-                AppIcons.calendar,
-                size: 18,
-                color: LandingColors.primary,
-              ),
+            : Icon(AppIcons.calendar, size: 18, color: LandingColors.primary),
       ),
     );
   }
@@ -604,13 +616,15 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
               ),
               if (usage != null) ...[
                 const SizedBox(width: 12),
-                Text(
-                  '${usage.toStringAsFixed(2)} kWh',
-                  style: TextStyle(
-                    color: LandingColors.primary,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.2,
+                Flexible(
+                  child: Text(
+                    '${usage.toStringAsFixed(2)} kWh',
+                    style: TextStyle(
+                      color: LandingColors.primary,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.2,
+                    ),
                   ),
                 ),
               ],
@@ -941,11 +955,7 @@ class _ErrorBanner extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            AppIcons.error,
-            size: 18,
-            color: LandingColors.danger,
-          ),
+          Icon(AppIcons.error, size: 18, color: LandingColors.danger),
           const SizedBox(width: 10),
           Expanded(
             child: Text(

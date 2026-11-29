@@ -93,17 +93,19 @@ class _AppBackLinkState extends State<AppBackLink> {
                       ),
                     ),
                     const SizedBox(width: 10),
-                    AnimatedDefaultTextStyle(
-                      duration: const Duration(milliseconds: 140),
-                      style: TextStyle(
-                        color: active
-                            ? LandingColors.primary
-                            : LandingColors.textPrimary,
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                        height: 1.2,
+                    Flexible(
+                      child: AnimatedDefaultTextStyle(
+                        duration: const Duration(milliseconds: 140),
+                        style: TextStyle(
+                          color: active
+                              ? LandingColors.primary
+                              : LandingColors.textPrimary,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          height: 1.2,
+                        ),
+                        child: Text(widget.label),
                       ),
-                      child: Text(widget.label),
                     ),
                   ],
                 ),

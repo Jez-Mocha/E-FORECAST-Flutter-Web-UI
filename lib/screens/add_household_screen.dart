@@ -139,7 +139,7 @@ class _AddHouseholdScreenState extends State<AddHouseholdScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final compact = MediaQuery.sizeOf(context).width < 600;
+    final compact = AppLayout.isPhone(context);
 
     // Same pattern as the other screens: the theme-aware light theme.
     return Theme(
@@ -172,7 +172,9 @@ class _AddHouseholdScreenState extends State<AddHouseholdScreen> {
                         SizedBox(
                           width: double.infinity,
                           child: LandingCard(
-                            padding: EdgeInsets.all(compact ? 20 : 28),
+                            padding: EdgeInsets.all(
+                              compact ? AppSpacing.lg : 28,
+                            ),
                             child: _buildForm(),
                           ),
                         ),

@@ -8,7 +8,9 @@ import '../theme/landing_colors.dart';
 /// The top bar used on logged-in pages that have no sidebar.
 /// Shows the logo on the left.
 class AppTopBar extends StatelessWidget {
-  const AppTopBar({super.key});
+  const AppTopBar({super.key, this.leading});
+
+  final Widget? leading;
 
   @override
   Widget build(BuildContext context) {
@@ -21,14 +23,18 @@ class AppTopBar extends StatelessWidget {
             constraints: const BoxConstraints(
               maxWidth: AppLayout.contentMaxWidth,
             ),
-            child: const Padding(
+            child: Padding(
               padding: EdgeInsets.symmetric(
-                horizontal: AppLayout.pagePadding,
+                horizontal: AppLayout.pageGutter(context),
                 vertical: AppSpacing.sm,
               ),
               child: Row(
                 children: [
-                  Expanded(
+                  if (leading case final control?) ...[
+                    control,
+                    const SizedBox(width: AppSpacing.sm),
+                  ],
+                  const Expanded(
                     child: Align(
                       alignment: Alignment.centerLeft,
                       child: FittedBox(

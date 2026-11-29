@@ -4,6 +4,7 @@ import '../landing/landing_widgets.dart' show LandingCard, LandingStatTile;
 import '../models/billing_data.dart';
 import '../services/api_service.dart';
 import '../theme/app_tokens.dart';
+import 'responsive_layout.dart';
 
 /// Displays actual monthly bill totals independently of meter readings.
 class MonthlyUsagePanel extends StatefulWidget {
@@ -78,31 +79,25 @@ class _MonthlyUsagePanelState extends State<MonthlyUsagePanel> {
           ],
           LandingCard(
             padding: const EdgeInsets.all(AppSpacing.lg),
-            child: LayoutBuilder(
-              builder: (context, constraints) => SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minWidth: constraints.maxWidth),
-                  child: DataTable(
-                    horizontalMargin: 8,
-                    columnSpacing: 16,
-                    columns: const [
-                      DataColumn(label: Text('Billing Month')),
-                      DataColumn(label: Text('Billed Usage'), numeric: true),
-                    ],
-                    rows: [
-                      for (final row in rows)
-                        DataRow(
-                          cells: [
-                            DataCell(
-                              Text(localizations.formatMonthYear(row.month)),
-                            ),
-                            DataCell(Text(_kwh(row.kwh))),
-                          ],
+            child: ScrollableDataTable(
+              child: DataTable(
+                horizontalMargin: 8,
+                columnSpacing: 16,
+                columns: const [
+                  DataColumn(label: Text('Billing Month')),
+                  DataColumn(label: Text('Billed Usage'), numeric: true),
+                ],
+                rows: [
+                  for (final row in rows)
+                    DataRow(
+                      cells: [
+                        DataCell(
+                          Text(localizations.formatMonthYear(row.month)),
                         ),
-                    ],
-                  ),
-                ),
+                        DataCell(Text(_kwh(row.kwh))),
+                      ],
+                    ),
+                ],
               ),
             ),
           ),

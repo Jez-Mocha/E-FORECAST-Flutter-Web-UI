@@ -14,6 +14,7 @@ import '../widgets/rate_source.dart';
 import '../widgets/admin_rate_form.dart';
 import '../widgets/app_components.dart';
 import '../widgets/app_top_bar.dart';
+import '../widgets/responsive_layout.dart';
 import '../widgets/app_message.dart';
 import 'home_screen.dart';
 
@@ -124,7 +125,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               const AppTopBar(),
               Expanded(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(AppLayout.pagePadding),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: AppLayout.pageGutter(context),
+                    vertical: AppLayout.pagePadding,
+                  ),
                   child: Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(
@@ -170,10 +174,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const AppIconBadge(
-                icon: AppIcons.admin,
-                size: 44,
-              ),
+              const AppIconBadge(icon: AppIcons.admin, size: 44),
               const SizedBox(width: AppSpacing.md),
               Flexible(
                 child: Text(
@@ -612,6 +613,7 @@ class _BillingCycleDialogState extends State<_BillingCycleDialog> {
     canPop: !_saving,
     child: AlertDialog(
       title: const Text('Edit Billing Cycle'),
+      scrollable: true,
       content: Form(
         key: _form,
         child: Column(
@@ -628,6 +630,7 @@ class _BillingCycleDialogState extends State<_BillingCycleDialog> {
               decoration: const InputDecoration(
                 labelText: 'Billing Cycle Day',
                 helperText: 'Day of the month (1–31)',
+                errorMaxLines: 2,
               ),
               onChanged: (text) => _day = int.tryParse(text.trim(), radix: 10),
               validator: (text) {
@@ -666,7 +669,7 @@ class _BillingCycleDialogState extends State<_BillingCycleDialog> {
   );
 }
 
-class _AdminTable extends StatefulWidget {
+class _AdminTable extends StatelessWidget {
   const _AdminTable({required this.columns, required this.rows, this.actions});
 
   final List<String> columns;
@@ -674,69 +677,39 @@ class _AdminTable extends StatefulWidget {
   final List<Widget>? actions;
 
   @override
-  State<_AdminTable> createState() => _AdminTableState();
-}
-
-class _AdminTableState extends State<_AdminTable> {
-  final _scroll = ScrollController(keepScrollOffset: false);
-
-  @override
-  void dispose() {
-    _scroll.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) => Scrollbar(
-      controller: _scroll,
-      thumbVisibility: true,
-      child: SingleChildScrollView(
-        controller: _scroll,
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minWidth: constraints.maxWidth),
-          child: SelectionArea(
-            child: DataTable(
-              headingRowColor: WidgetStatePropertyAll(
-                LandingColors.backgroundSoft,
-              ),
-              columnSpacing: AppSpacing.xl,
-              columns: [
-                if (widget.actions != null)
-                  const DataColumn(label: Text('Actions')),
-                ...widget.columns.map(
-                  (title) => DataColumn(label: Text(title)),
-                ),
-              ],
-              rows: [
-                for (final (index, row) in widget.rows.indexed)
-                  DataRow(
-                    cells: [
-                      if (widget.actions case final actions?)
-                        DataCell(actions[index]),
-                      for (final value in row)
-                        DataCell(
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 240),
-                            child: Tooltip(
-                              message: value,
-                              excludeFromSemantics: true,
-                              child: Text(
-                                value,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ),
+  Widget build(BuildContext context) => ScrollableDataTable(
+    bottomPadding: AppSpacing.sm,
+    child: SelectionArea(
+      child: DataTable(
+        headingRowColor: WidgetStatePropertyAll(LandingColors.backgroundSoft),
+        columnSpacing: AppSpacing.xl,
+        columns: [
+          if (actions != null) const DataColumn(label: Text('Actions')),
+          ...columns.map((title) => DataColumn(label: Text(title))),
+        ],
+        rows: [
+          for (final (index, row) in rows.indexed)
+            DataRow(
+              cells: [
+                if (actions case final actions?) DataCell(actions[index]),
+                for (final value in row)
+                  DataCell(
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 240),
+                      child: Tooltip(
+                        message: value,
+                        excludeFromSemantics: true,
+                        child: Text(
+                          value,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                    ],
+                      ),
+                    ),
                   ),
               ],
             ),
-          ),
-        ),
+        ],
       ),
     ),
   );

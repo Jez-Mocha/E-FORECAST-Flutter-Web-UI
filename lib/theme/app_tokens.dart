@@ -1,4 +1,6 @@
-// Design constants for the desktop website.
+import 'package:flutter/widgets.dart';
+
+// Design constants for the website.
 //
 // These are just named numbers. Using a name like AppSpacing.lg instead of
 // a plain 24 means we can change the look of the whole site from one place.
@@ -47,6 +49,12 @@ class AppLayout {
 
   /// Smallest browser width we design for (a small laptop).
   static const double minDesktopWidth = 1024;
+
+  static bool isPhone(BuildContext context) =>
+      MediaQuery.sizeOf(context).width < 600;
+
+  static double pageGutter(BuildContext context) =>
+      isPhone(context) ? AppSpacing.lg : pagePadding;
 }
 
 /// Text sizes. Only the size is stored here. Color comes from LandingColors,

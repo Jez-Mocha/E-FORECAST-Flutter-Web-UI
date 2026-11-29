@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../theme/app_effects.dart';
+import '../theme/app_tokens.dart';
 import '../theme/landing_colors.dart';
 
 /// The four accent colors of the design: blue, green, purple, orange.
@@ -302,9 +303,9 @@ class AppPillTabs extends StatelessWidget {
                 onTap: () => onChanged(i),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 150),
-                  padding: const EdgeInsets.symmetric(
+                  padding: EdgeInsets.symmetric(
                     horizontal: 14,
-                    vertical: 6,
+                    vertical: AppLayout.isPhone(context) ? 15 : 6,
                   ),
                   decoration: BoxDecoration(
                     color: i == selected

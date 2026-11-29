@@ -161,7 +161,9 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                 child: LandingContainer(
                   maxWidth: 960,
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 40),
+                    padding: EdgeInsets.symmetric(
+                      vertical: AppLayout.isPhone(context) ? 24 : 40,
+                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -338,23 +340,37 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
     return _SettingsCard(
       icon: AppIcons.manageAccount,
       title: 'Account',
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              'Log out of E-FORECAST on this browser.',
-              style: TextStyle(
-                color: LandingColors.textSecondary,
-                fontSize: AppText.body,
-              ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final message = Text(
+            'Log out of E-FORECAST on this browser.',
+            style: TextStyle(
+              color: LandingColors.textSecondary,
+              fontSize: AppText.body,
             ),
-          ),
-          const SizedBox(width: AppSpacing.lg),
-          LandingSecondaryButton(
+          );
+          final action = LandingSecondaryButton(
             label: 'Logout',
             onPressed: () => _logout(context),
-          ),
-        ],
+          );
+          if (constraints.maxWidth < 320) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                message,
+                const SizedBox(height: AppSpacing.md),
+                action,
+              ],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: message),
+              const SizedBox(width: AppSpacing.lg),
+              action,
+            ],
+          );
+        },
       ),
     );
   }
