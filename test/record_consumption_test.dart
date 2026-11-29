@@ -317,6 +317,13 @@ void main() {
         }
         expect(request.url.path, '/api/households/7/bill-ocr');
         scans++;
+        if (scans == 1) {
+          return http.Response(
+            '{"error":{"code":"OCR_BUSY","message":"Busy"}}',
+            503,
+            headers: {'retry-after': '7'},
+          );
+        }
         return jsonResponse({
           'error': {'code': 'OCR_UNAVAILABLE', 'message': 'OCR unavailable'},
         }, 503);
@@ -342,6 +349,17 @@ void main() {
         await tapOption(tester, 'Choose Bill Image');
         await tapOption(tester, 'Scan Bill');
         expect(scans, 1);
+        expect(find.textContaining('Wait 7 seconds to retry'), findsOneWidget);
+        final scanButton = find.ancestor(
+          of: find.text('Scan Bill'),
+          matching: find.byWidgetPredicate((widget) => widget is FilledButton),
+        );
+        expect(tester.widget<FilledButton>(scanButton).onPressed, isNull);
+        await tester.pump(const Duration(seconds: 3));
+        expect(tester.widget<FilledButton>(scanButton).onPressed, isNull);
+        await tester.pump(const Duration(seconds: 5));
+        await tapOption(tester, 'Scan Bill');
+        expect(scans, 2);
         expect(
           find.textContaining('Bill scanning is unavailable'),
           findsOneWidget,

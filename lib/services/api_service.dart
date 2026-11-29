@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 
 import '../models/account_profile.dart';
 import '../models/auth_session.dart';
@@ -14,11 +15,17 @@ import '../models/usage_summary.dart';
 
 /// Backend error with a message safe to display.
 class ApiException implements Exception {
-  const ApiException(this.message, {this.statusCode, this.code});
+  const ApiException(
+    this.message, {
+    this.statusCode,
+    this.code,
+    this.retryAfter,
+  });
 
   final String message;
   final int? statusCode;
   final String? code;
+  final Duration? retryAfter;
 
   bool get isSessionExpired =>
       statusCode == 401 && code != 'INVALID_CREDENTIALS';
@@ -32,6 +39,10 @@ class ApiService {
     'API_BASE_URL',
     defaultValue: 'http://127.0.0.1:8000',
   );
+
+  static const _ocrTimeout = Duration(seconds: 120);
+  static const _ocrWarmupTimeout = Duration(seconds: 120);
+  static const _defaultOcrRetry = Duration(seconds: 5);
 
   static AuthSession? _session;
   static Timer? _expiryTimer;
@@ -49,6 +60,47 @@ class ApiService {
   static const _unexpected = ApiException(
     'The server sent an unexpected response. Please try again.',
   );
+
+  static const _ocrBackendUnavailable = ApiException(
+    'The server is still starting or unreachable. Try scanning again.',
+    code: 'OCR_BACKEND_NOT_READY',
+  );
+
+  static bool _isRenderHosted(Uri uri) =>
+      uri.scheme == 'https' && uri.host.endsWith('.onrender.com');
+
+  static Future<void> _warmOcrBackend(
+    void Function(bool)? onWarmingChanged,
+  ) async {
+    final health = Uri.parse('$baseUrl/api/health').replace(
+      queryParameters: {'wake': '${DateTime.now().millisecondsSinceEpoch}'},
+    );
+    final wait = Stopwatch()..start();
+    onWarmingChanged?.call(true);
+    try {
+      while (wait.elapsed < _ocrWarmupTimeout) {
+        final response = await http
+            .get(health)
+            .timeout(_ocrWarmupTimeout - wait.elapsed);
+        if (response.statusCode == 200) {
+          final data = _decode(response.body);
+          if (data is Map && data['status'] == 'ok') return;
+        }
+        if (!const {502, 503, 504}.contains(response.statusCode)) break;
+
+        const retryDelay = Duration(seconds: 2);
+        if (wait.elapsed + retryDelay >= _ocrWarmupTimeout) break;
+        await Future<void>.delayed(retryDelay);
+      }
+    } on TimeoutException {
+      throw _ocrBackendUnavailable;
+    } on http.ClientException {
+      throw _ocrBackendUnavailable;
+    } finally {
+      onWarmingChanged?.call(false);
+    }
+    throw _ocrBackendUnavailable;
+  }
 
   static Future<bool> testConnection() async {
     try {
@@ -230,13 +282,15 @@ class ApiService {
     required Uint8List image,
     required String contentType,
     bool includeHistory = false,
+    void Function(bool)? onWarmingChanged,
   }) async {
     final result = await _request(
       '/api/households/$householdId/bill-ocr',
       query: includeHistory ? {'include_history': 'true'} : null,
       imageBytes: image,
       contentType: contentType,
-      timeout: const Duration(seconds: 35),
+      timeout: _ocrTimeout,
+      onWarmingChanged: onWarmingChanged,
     );
     return _parse(() => BillOcrDraft.fromJson(result));
   }
@@ -446,6 +500,7 @@ class ApiService {
     String? contentType,
     bool authenticated = true,
     Duration timeout = const Duration(seconds: 15),
+    void Function(bool)? onWarmingChanged,
   }) async {
     final active = authenticated ? _session : null;
     if (authenticated && active == null) throw _sessionExpired;
@@ -454,24 +509,42 @@ class ApiService {
       throw _sessionExpired;
     }
     final uri = Uri.parse('$baseUrl$path').replace(queryParameters: query);
-    final payload = imageBytes ?? (body == null ? null : jsonEncode(body));
+
+    if (imageBytes != null && _isRenderHosted(uri)) {
+      await _warmOcrBackend(onWarmingChanged);
+      if (_session != active) throw _sessionExpired;
+      if (active != null && !active.expiresAt.isAfter(DateTime.now())) {
+        _expire(active);
+        throw _sessionExpired;
+      }
+    }
+    final payload = body == null ? null : jsonEncode(body);
     final headers = {
       if (active != null) 'Authorization': 'Bearer ${active.token}',
-      if (payload != null) 'Content-Type': contentType ?? 'application/json',
+      if (payload != null || imageBytes != null)
+        'Content-Type': contentType ?? 'application/json',
     };
     final http.Response response;
     try {
-      response = await (switch (method) {
-        'PUT' => http.put(uri, headers: headers, body: payload),
-        'DELETE' => http.delete(uri, headers: headers),
-        _ when payload != null => http.post(
-          uri,
-          headers: headers,
-          body: payload,
-        ),
-        _ => http.get(uri, headers: headers),
-      }).timeout(timeout);
+      response = imageBytes != null
+          ? await _sendBillImage(uri, headers, imageBytes, timeout)
+          : await (switch (method) {
+              'PUT' => http.put(uri, headers: headers, body: payload),
+              'DELETE' => http.delete(uri, headers: headers),
+              _ when payload != null => http.post(
+                uri,
+                headers: headers,
+                body: payload,
+              ),
+              _ => http.get(uri, headers: headers),
+            }).timeout(timeout);
     } on TimeoutException {
+      if (imageBytes != null) {
+        throw const ApiException(
+          'Bill scanning timed out.',
+          code: 'OCR_TIMEOUT',
+        );
+      }
       throw const ApiException(
         'The server took too long to respond. Please try again.',
       );
@@ -504,14 +577,64 @@ class ApiService {
       );
     }
     throw ApiException(
-      response.statusCode >= 500
+      response.statusCode >= 500 &&
+              !(imageBytes != null &&
+                  const {
+                    'OCR_BUSY',
+                    'OCR_TIMEOUT',
+                    'OCR_UNAVAILABLE',
+                  }.contains(code))
           ? 'The server had a problem. Please try again later.'
           : validationMessage ??
                 message ??
                 'The request failed (HTTP ${response.statusCode}).',
       statusCode: response.statusCode,
       code: code,
+      retryAfter: imageBytes != null && code == 'OCR_BUSY'
+          ? _retryAfter(response.headers['retry-after'])
+          : null,
     );
+  }
+
+  static Duration _retryAfter(String? header) {
+    final value = header?.trim();
+    if (value == null || value.isEmpty) return _defaultOcrRetry;
+    final seconds = int.tryParse(value);
+    if (seconds != null && seconds >= 0) return Duration(seconds: seconds);
+    try {
+      final remaining = parseHttpDate(value).difference(DateTime.now().toUtc());
+      return remaining.isNegative ? Duration.zero : remaining;
+    } on FormatException {
+      return _defaultOcrRetry;
+    }
+  }
+
+  static Future<http.Response> _sendBillImage(
+    Uri uri,
+    Map<String, String> headers,
+    Uint8List bytes,
+    Duration timeout,
+  ) async {
+    final client = http.Client();
+    final abort = Completer<void>();
+    final request =
+        http.AbortableRequest('POST', uri, abortTrigger: abort.future)
+          ..headers.addAll(headers)
+          ..bodyBytes = bytes;
+    try {
+      return await client
+          .send(request)
+          .then(http.Response.fromStream)
+          .timeout(
+            timeout,
+            onTimeout: () {
+              abort.complete();
+              throw TimeoutException('Bill OCR timed out.', timeout);
+            },
+          );
+    } finally {
+      client.close();
+    }
   }
 
   static String? _validationMessage(Object? details) {

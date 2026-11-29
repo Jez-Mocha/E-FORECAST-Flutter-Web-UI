@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
@@ -40,7 +41,7 @@ class BillUploadForm extends StatefulWidget {
   State<BillUploadForm> createState() => _BillUploadFormState();
 }
 
-enum _Action { picking, scanning }
+enum _Action { picking, warming, scanning }
 
 class _BillUploadFormState extends State<BillUploadForm> {
   static const _maxBytes = 5 * 1024 * 1024;
@@ -49,10 +50,14 @@ class _BillUploadFormState extends State<BillUploadForm> {
   _Action? _action;
   String? _error;
   bool _reviewing = false;
+  Timer? _retryTimer;
+
+  bool get _waitingToRetry => _retryTimer?.isActive ?? false;
 
   @override
   void dispose() {
     _preview?.evict();
+    _retryTimer?.cancel();
     super.dispose();
   }
 
@@ -118,7 +123,11 @@ class _BillUploadFormState extends State<BillUploadForm> {
   Future<void> _scan() async {
     final preview = _preview;
     final id = widget.householdId;
-    if (!widget.enabled || _action != null || preview == null || id == null) {
+    if (!widget.enabled ||
+        _action != null ||
+        _waitingToRetry ||
+        preview == null ||
+        id == null) {
       return;
     }
     setState(() {
@@ -131,6 +140,13 @@ class _BillUploadFormState extends State<BillUploadForm> {
         image: preview.bytes,
         contentType: _mime!,
         includeHistory: true,
+        onWarmingChanged: (warming) {
+          if (mounted) {
+            setState(
+              () => _action = warming ? _Action.warming : _Action.scanning,
+            );
+          }
+        },
       );
       if (!mounted) return;
       setState(() => _reviewing = true);
@@ -140,14 +156,34 @@ class _BillUploadFormState extends State<BillUploadForm> {
       setState(
         () => _error = switch (error.code) {
           'OCR_UNAVAILABLE' => 'Bill scanning is unavailable. You can enter the bill details below.',
-          'OCR_BUSY' => 'Bill scanning is busy. Try again shortly.',
-          'OCR_TIMEOUT' => 'Scanning timed out. Try a smaller image or enter the bill details.',
+          'OCR_BUSY' => _waitToRetry(error.retryAfter!),
+          'OCR_TIMEOUT' || 'IMAGE_UPLOAD_TIMEOUT' =>
+            'Scanning timed out. Retry the scan or enter the bill details.',
           _ => error.message,
         },
       );
     } finally {
       if (mounted) setState(() => _action = null);
     }
+  }
+
+  String _waitToRetry(Duration delay) {
+    if (delay == Duration.zero) {
+      return 'Bill scanning is busy. Try scanning again.';
+    }
+    final seconds = (delay.inMilliseconds / 1000).ceil();
+    final message =
+        'Bill scanning is busy. Wait $seconds ${seconds == 1 ? 'second' : 'seconds'} to retry.';
+    _retryTimer?.cancel();
+    _retryTimer = Timer(delay, () {
+      if (!mounted) return;
+      setState(() {
+        if (_error == message) {
+          _error = 'Bill scanning was busy. You can retry now.';
+        }
+      });
+    });
+    return message;
   }
 
   @override
@@ -190,7 +226,7 @@ class _BillUploadFormState extends State<BillUploadForm> {
                 ),
                 if (preview != null && !_reviewing)
                   FilledButton.icon(
-                    onPressed: busy ? null : _scan,
+                    onPressed: busy || _waitingToRetry ? null : _scan,
                     icon: const Icon(AppIcons.scanBill),
                     label: const Text('Scan Bill'),
                   ),
@@ -222,13 +258,22 @@ class _BillUploadFormState extends State<BillUploadForm> {
                 ),
               ),
             ],
-            if (_action == _Action.scanning || _action == _Action.picking) ...[
+            if (_action case final action?) ...[
               const SizedBox(height: 16),
               LinearProgressIndicator(
-                semanticsLabel: _action == _Action.scanning
-                    ? 'Scanning bill'
-                    : 'Opening image',
+                semanticsLabel: switch (action) {
+                  _Action.warming => 'Connecting to the server',
+                  _Action.scanning => 'Scanning bill',
+                  _Action.picking => 'Opening image',
+                },
               ),
+              if (action == _Action.warming) ...[
+                const SizedBox(height: 8),
+                Semantics(
+                  liveRegion: true,
+                  child: const Text('Connecting to the server…'),
+                ),
+              ],
             ],
             if (preview != null && !_reviewing && _error != null) ...[
               const SizedBox(height: 8),
