@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_icons.dart';
 import '../theme/app_effects.dart';
+import '../theme/app_tokens.dart';
 import '../theme/landing_colors.dart';
 import 'landing_widgets.dart';
 
@@ -56,6 +57,14 @@ class _HeroCopy extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final badgeLabel = Text(
+      'AI-Powered Energy Forecasting',
+      style: TextStyle(
+        color: LandingColors.primary,
+        fontSize: 13,
+        fontWeight: FontWeight.w700,
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -71,16 +80,13 @@ class _HeroCopy extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(AppIcons.electricity, size: 16, color: LandingColors.primary),
-              const SizedBox(width: 6),
-              Text(
-                'AI-Powered Energy Forecasting',
-                style: TextStyle(
-                  color: LandingColors.primary,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                ),
+              Icon(
+                AppIcons.electricity,
+                size: 16,
+                color: LandingColors.primary,
               ),
+              const SizedBox(width: 6),
+              if (wide) badgeLabel else Flexible(child: badgeLabel),
             ],
           ),
         ),
@@ -155,18 +161,16 @@ class _HeroPoint extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(
-          AppIcons.successBold,
-          size: 18,
-          color: LandingColors.secondary,
-        ),
+        Icon(AppIcons.successBold, size: 18, color: LandingColors.secondary),
         const SizedBox(width: 8),
-        Text(
-          label,
-          style: TextStyle(
-            color: LandingColors.textPrimary,
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
+        Flexible(
+          child: Text(
+            label,
+            style: TextStyle(
+              color: LandingColors.textPrimary,
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
       ],
@@ -511,24 +515,7 @@ class _EnergyIllustrationState extends State<_EnergyIllustration>
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        children: [
-                          _Badge(AppIcons.electricity, LandingColors.primary, 40),
-                          const SizedBox(width: 12),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _skeleton(120, 10),
-                              const SizedBox(height: 7),
-                              _skeleton(76, 8),
-                            ],
-                          ),
-                          const Spacer(),
-                          _legend('History', LandingColors.primary),
-                          const SizedBox(width: 12),
-                          _legend('Forecast', LandingColors.purple),
-                        ],
-                      ),
+                      _chartHeader(context),
                       const SizedBox(height: 18),
                       Container(
                         height: 200,
@@ -676,6 +663,41 @@ class _EnergyIllustrationState extends State<_EnergyIllustration>
           ),
         ),
       ),
+    );
+  }
+
+  Widget _chartHeader(BuildContext context) {
+    final badge = _Badge(AppIcons.electricity, LandingColors.primary, 40);
+    final heading = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _skeleton(120, 10),
+        const SizedBox(height: 7),
+        _skeleton(76, 8),
+      ],
+    );
+    final history = _legend('History', LandingColors.primary);
+    final forecast = _legend('Forecast', LandingColors.purple);
+    if (AppLayout.isPhone(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [badge, const SizedBox(width: 12), heading]),
+          const SizedBox(height: 8),
+          Wrap(spacing: 12, runSpacing: 6, children: [history, forecast]),
+        ],
+      );
+    }
+    return Row(
+      children: [
+        badge,
+        const SizedBox(width: 12),
+        heading,
+        const Spacer(),
+        history,
+        const SizedBox(width: 12),
+        forecast,
+      ],
     );
   }
 

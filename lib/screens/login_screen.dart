@@ -138,9 +138,7 @@ class _LoginScreenState extends State<LoginScreen>
         content: Row(
           children: [
             Icon(
-              isError
-                  ? AppIcons.error
-                  : AppIcons.successBold,
+              isError ? AppIcons.error : AppIcons.successBold,
               color: isError ? AppColors.rose : AppColors.emerald,
               size: 20,
             ),
@@ -297,30 +295,49 @@ class _LoginScreenState extends State<LoginScreen>
     return Scaffold(
       body: AppBackground(
         child: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(32),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1080),
-                child: Container(
-                  height: 660,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(28),
-                    border: Border.all(color: LandingColors.border),
-                    boxShadow: AppEffects.raised,
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(28),
-                    child: Row(
-                      children: [
-                        Expanded(flex: 5, child: _buildBrandPanel()),
-                        Expanded(flex: 6, child: _buildFormPanel()),
-                      ],
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final compact = constraints.maxWidth < 840;
+              final radius = BorderRadius.circular(28);
+              final brand = _buildBrandPanel(compact: compact);
+              final form = _buildFormPanel(compact: compact);
+
+              return Center(
+                child: SingleChildScrollView(
+                  keyboardDismissBehavior: compact
+                      ? ScrollViewKeyboardDismissBehavior.onDrag
+                      : ScrollViewKeyboardDismissBehavior.manual,
+                  padding: compact
+                      ? const EdgeInsets.symmetric(horizontal: 16, vertical: 24)
+                      : const EdgeInsets.all(32),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: compact ? 480 : 1080),
+                    child: Container(
+                      height: compact ? null : 660,
+                      decoration: BoxDecoration(
+                        borderRadius: radius,
+                        border: Border.all(color: LandingColors.border),
+                        boxShadow: AppEffects.raised,
+                      ),
+                      child: ClipRRect(
+                        borderRadius: radius,
+                        child: compact
+                            ? Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [brand, form],
+                              )
+                            : Row(
+                                children: [
+                                  Expanded(flex: 5, child: brand),
+                                  Expanded(flex: 6, child: form),
+                                ],
+                              ),
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ),
+              );
+            },
           ),
         ),
       ),
@@ -329,7 +346,7 @@ class _LoginScreenState extends State<LoginScreen>
 
   // ── Left brand panel ──────────────────────────────────────────────────────
 
-  Widget _buildBrandPanel() {
+  Widget _buildBrandPanel({required bool compact}) {
     final signIn = _tab.index == 0;
     return Container(
       decoration: BoxDecoration(
@@ -347,12 +364,24 @@ class _LoginScreenState extends State<LoginScreen>
           Positioned(top: -90, right: -70, child: _ring(280, 0.10)),
           Positioned(bottom: -130, left: -90, child: _ring(320, 0.08)),
           Padding(
-            padding: const EdgeInsets.all(40),
+            padding: EdgeInsets.all(compact ? 20 : 40),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _buildBrandLogo(),
-                const Spacer(),
+                if (compact)
+                  Wrap(
+                    spacing: 12,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      _buildBrandLogo(),
+                      _buildBackLink(compact: true),
+                    ],
+                  )
+                else ...[
+                  _buildBrandLogo(),
+                  const Spacer(),
+                ],
+                if (compact) const SizedBox(height: 12),
                 Text(
                   signIn
                       ? 'Welcome to your energy dashboard'
@@ -376,17 +405,19 @@ class _LoginScreenState extends State<LoginScreen>
                     height: 1.6,
                   ),
                 ),
-                const SizedBox(height: 28),
-                _brandPoint(AppIcons.recordReading, 'Record meter readings'),
-                const SizedBox(height: 14),
-                _brandPoint(AppIcons.usage, 'Monitor usage history'),
-                const SizedBox(height: 14),
-                _brandPoint(
-                  AppIcons.forecast,
-                  'Forecast consumption and estimate bills',
-                ),
-                const Spacer(),
-                _buildBackLink(),
+                if (!compact) ...[
+                  const SizedBox(height: 28),
+                  _brandPoint(AppIcons.recordReading, 'Record meter readings'),
+                  const SizedBox(height: 14),
+                  _brandPoint(AppIcons.usage, 'Monitor usage history'),
+                  const SizedBox(height: 14),
+                  _brandPoint(
+                    AppIcons.forecast,
+                    'Forecast consumption and estimate bills',
+                  ),
+                  const Spacer(),
+                  _buildBackLink(),
+                ],
               ],
             ),
           ),
@@ -483,64 +514,68 @@ class _LoginScreenState extends State<LoginScreen>
   }
 
   // Link back to the landing page, at the bottom of the brand panel.
-  Widget _buildBackLink() {
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: TextButton.icon(
-        onPressed: () {
-          final navigator = Navigator.of(context);
-          if (widget.sessionExpired && !navigator.canPop()) {
-            navigator.pushReplacement(
-              MaterialPageRoute(builder: (_) => const HomeScreen()),
-            );
-          } else {
-            navigator.maybePop();
-          }
-        },
-        icon: const Icon(Icons.arrow_back_rounded, size: 16),
-        label: const Text('Back to home'),
-        style: TextButton.styleFrom(
-          foregroundColor: Colors.white.withValues(alpha: 0.92),
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-          textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-        ),
+  Widget _buildBackLink({bool compact = false}) {
+    final link = TextButton.icon(
+      onPressed: () {
+        final navigator = Navigator.of(context);
+        if (widget.sessionExpired && !navigator.canPop()) {
+          navigator.pushReplacement(
+            MaterialPageRoute(builder: (_) => const HomeScreen()),
+          );
+        } else {
+          navigator.maybePop();
+        }
+      },
+      icon: const Icon(Icons.arrow_back_rounded, size: 16),
+      label: const Text('Back to home'),
+      style: TextButton.styleFrom(
+        foregroundColor: Colors.white.withValues(alpha: 0.92),
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+        textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
       ),
     );
+    return compact ? link : Align(alignment: Alignment.centerLeft, child: link);
   }
 
   // ── Right form panel ──────────────────────────────────────────────────────
 
-  Widget _buildFormPanel() {
+  Widget _buildFormPanel({required bool compact}) {
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildHeader(),
+        const SizedBox(height: 24),
+        _buildTabBar(compact: compact),
+        const SizedBox(height: 24),
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 220),
+          switchInCurve: Curves.easeOut,
+          switchOutCurve: Curves.easeIn,
+          transitionBuilder: (child, anim) =>
+              FadeTransition(opacity: anim, child: child),
+          child: _tab.index == 0
+              ? _buildSignInForm(compact: compact)
+              : _buildRegisterForm(compact: compact),
+        ),
+      ],
+    );
     return Container(
       color: LandingColors.surface,
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 48, vertical: 32),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 400),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _buildHeader(),
-                const SizedBox(height: 24),
-                _buildTabBar(),
-                const SizedBox(height: 24),
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 220),
-                  switchInCurve: Curves.easeOut,
-                  switchOutCurve: Curves.easeIn,
-                  transitionBuilder: (child, anim) =>
-                      FadeTransition(opacity: anim, child: child),
-                  child: _tab.index == 0
-                      ? _buildSignInForm()
-                      : _buildRegisterForm(),
+      child: compact
+          ? Padding(padding: const EdgeInsets.all(20), child: content)
+          : Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 48,
+                  vertical: 32,
                 ),
-              ],
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 400),
+                  child: content,
+                ),
+              ),
             ),
-          ),
-        ),
-      ),
     );
   }
 
@@ -573,7 +608,7 @@ class _LoginScreenState extends State<LoginScreen>
     );
   }
 
-  Widget _buildTabBar() {
+  Widget _buildTabBar({required bool compact}) {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
@@ -583,6 +618,9 @@ class _LoginScreenState extends State<LoginScreen>
       ),
       child: TabBar(
         controller: _tab,
+        labelPadding: compact
+            ? const EdgeInsets.symmetric(horizontal: 8)
+            : null,
         onTap: (_) => setState(() => _confirmMismatch = false),
         dividerColor: Colors.transparent,
         indicator: BoxDecoration(
@@ -607,7 +645,7 @@ class _LoginScreenState extends State<LoginScreen>
 
   // ── Sign In Form ──────────────────────────────────────────────────────────
 
-  Widget _buildSignInForm() {
+  Widget _buildSignInForm({required bool compact}) {
     return Column(
       key: const ValueKey('signin'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -630,6 +668,7 @@ class _LoginScreenState extends State<LoginScreen>
         _buildSubmitButton(label: 'Sign In', onPressed: _submitSignIn),
         const SizedBox(height: 20),
         _buildSwitchPrompt(
+          compact: compact,
           message: "Don't have an account?  ",
           action: 'Register',
           onTap: () => setState(() => _tab.animateTo(1)),
@@ -640,7 +679,7 @@ class _LoginScreenState extends State<LoginScreen>
 
   // ── Register Form ─────────────────────────────────────────────────────────
 
-  Widget _buildRegisterForm() {
+  Widget _buildRegisterForm({required bool compact}) {
     final strength = _passwordStrength(_regPassCtrl.text);
     return Column(
       key: const ValueKey('register'),
@@ -689,6 +728,7 @@ class _LoginScreenState extends State<LoginScreen>
         _buildSubmitButton(label: 'Create Account', onPressed: _submitRegister),
         const SizedBox(height: 20),
         _buildSwitchPrompt(
+          compact: compact,
           message: 'Already have an account?  ',
           action: 'Sign In',
           onTap: () => setState(() => _tab.animateTo(0)),
@@ -839,30 +879,47 @@ class _LoginScreenState extends State<LoginScreen>
   }
 
   Widget _buildSwitchPrompt({
+    required bool compact,
     required String message,
     required String action,
     required VoidCallback onTap,
   }) {
+    final prompt = Text(
+      message,
+      style: TextStyle(color: LandingColors.textSecondary, fontSize: 13),
+    );
+    final label = Text(
+      action,
+      style: TextStyle(
+        color: LandingColors.primary,
+        fontSize: 13,
+        fontWeight: FontWeight.w600,
+      ),
+    );
+    if (compact) {
+      return Wrap(
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          prompt,
+          TextButton(
+            onPressed: onTap,
+            style: TextButton.styleFrom(
+              minimumSize: const Size(0, 44),
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+            ),
+            child: label,
+          ),
+        ],
+      );
+    }
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Text(
-          message,
-          style: TextStyle(color: LandingColors.textSecondary, fontSize: 13),
-        ),
+        prompt,
         MouseRegion(
           cursor: SystemMouseCursors.click,
-          child: GestureDetector(
-            onTap: onTap,
-            child: Text(
-              action,
-              style: TextStyle(
-                color: LandingColors.primary,
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
+          child: GestureDetector(onTap: onTap, child: label),
         ),
       ],
     );

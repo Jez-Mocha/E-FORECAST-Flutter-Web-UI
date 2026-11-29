@@ -84,8 +84,12 @@ class LandingNavbar extends StatelessWidget {
   Widget _compact(BuildContext context) {
     return Row(
       children: [
-        const Flexible(child: LandingLogo()),
-        const Spacer(),
+        const Expanded(
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: FittedBox(fit: BoxFit.scaleDown, child: LandingLogo()),
+          ),
+        ),
         _menu(context),
       ],
     );
@@ -108,11 +112,7 @@ class LandingNavbar extends StatelessWidget {
   Widget _menu(BuildContext context) {
     return PopupMenuButton<String>(
       tooltip: 'Menu',
-      icon: Icon(
-        AppIcons.menu,
-        color: LandingColors.textPrimary,
-        size: 24,
-      ),
+      icon: Icon(AppIcons.menu, color: LandingColors.textPrimary, size: 24),
       offset: const Offset(0, 44),
       onSelected: (value) {
         switch (value) {
