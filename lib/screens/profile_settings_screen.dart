@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/smart_text_form_field.dart';
+import '../widgets/auth_verification.dart';
+
 import '../landing/landing_widgets.dart'
     show LandingCard, LandingContainer, LandingSecondaryButton;
 import '../models/account_profile.dart';
@@ -89,7 +92,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
   }
 
   Future<void> _saveProfile() async {
-    if (!_editing || _saving || !(_formKey.currentState?.validate() ?? false)) {
+    if (!_editing || _saving || !validateFields(_formKey.currentState)) {
       return;
     }
     setState(() {
@@ -216,9 +219,6 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
       title: 'Profile',
       child: Form(
         key: _formKey,
-        autovalidateMode: _editing
-            ? AutovalidateMode.onUserInteraction
-            : AutovalidateMode.disabled,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -232,7 +232,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
               _profileError(error),
               const SizedBox(height: AppSpacing.lg),
             ],
-            TextFormField(
+            SmartTextFormField(
               controller: _username,
               enabled: _profile != null,
               readOnly: !_editing || _saving,
@@ -241,7 +241,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
               decoration: const InputDecoration(labelText: 'Username'),
             ),
             const SizedBox(height: AppSpacing.lg),
-            TextFormField(
+            SmartTextFormField(
               controller: _email,
               enabled: _profile != null,
               readOnly: !_editing || _saving,
@@ -349,9 +349,24 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
               fontSize: AppText.body,
             ),
           );
-          final action = LandingSecondaryButton(
-            label: 'Logout',
-            onPressed: () => _logout(context),
+          final action = Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: [
+              LandingSecondaryButton(
+                label: 'Change Password',
+                onPressed: () async {
+                  final notice = await openPasswordChange(context);
+                  if (!context.mounted || notice == null) return;
+                  showTemporaryMessage(context, notice);
+                  _logout(context);
+                },
+              ),
+              LandingSecondaryButton(
+                label: 'Logout',
+                onPressed: () => _logout(context),
+              ),
+            ],
           );
           if (constraints.maxWidth < 320) {
             return Column(

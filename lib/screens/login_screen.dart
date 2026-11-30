@@ -7,6 +7,9 @@ import '../theme/app_colors.dart'; // only for status colors (error / success)
 import '../theme/app_effects.dart';
 import '../theme/landing_colors.dart';
 import '../widgets/app_message.dart';
+import '../widgets/auth_verification.dart';
+import '../widgets/password_requirements.dart';
+import '../widgets/smart_text_form_field.dart';
 import 'admin_dashboard_screen.dart';
 import 'dashboard_screen.dart';
 import 'home_screen.dart';
@@ -27,6 +30,9 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tab;
+  final _signInForm = GlobalKey<FormState>();
+  final _registerForm = GlobalKey<FormState>();
+  final _newPasswordFocus = FocusNode();
 
   // Sign-in controllers
   final _signInIdentifierCtrl = TextEditingController();
@@ -44,7 +50,6 @@ class _LoginScreenState extends State<LoginScreen>
   bool _regConfirmObscure = true;
 
   // Validation & loading state
-  bool _confirmMismatch = false;
   bool _loading = false;
 
   @override
@@ -70,6 +75,7 @@ class _LoginScreenState extends State<LoginScreen>
   @override
   void dispose() {
     _tab.dispose();
+    _newPasswordFocus.dispose();
     _signInIdentifierCtrl.dispose();
     _signInPassCtrl.dispose();
     _regUsernameCtrl.dispose();
@@ -80,45 +86,6 @@ class _LoginScreenState extends State<LoginScreen>
   }
 
   // ── Helpers ───────────────────────────────────────────────────────────────
-
-  int _passwordStrength(String p) {
-    int score = 0;
-    if (p.length >= 8) score++;
-    if (p.contains(RegExp(r'[A-Z]'))) score++;
-    if (p.contains(RegExp(r'[0-9]'))) score++;
-    if (p.contains(RegExp(r'[!@#\$&*~%^()_\-+=]'))) score++;
-    return score;
-  }
-
-  Color _strengthColor(int s) {
-    switch (s) {
-      case 1:
-        return AppColors.rose;
-      case 2:
-        return AppColors.amber;
-      case 3:
-        return LandingColors.primary;
-      case 4:
-        return AppColors.emerald;
-      default:
-        return LandingColors.border;
-    }
-  }
-
-  String _strengthLabel(int s) {
-    switch (s) {
-      case 1:
-        return 'Weak';
-      case 2:
-        return 'Fair';
-      case 3:
-        return 'Good';
-      case 4:
-        return 'Strong';
-      default:
-        return '';
-    }
-  }
 
   void _showSnackbar(String message, {bool isError = false}) {
     ScaffoldMessenger.of(context).clearSnackBars();
@@ -161,35 +128,51 @@ class _LoginScreenState extends State<LoginScreen>
   }
 
   Future<void> _submitSignIn() async {
-    if (_loading) return;
+    if (_loading || !validateFields(_signInForm.currentState)) return;
     final identifier = _signInIdentifierCtrl.text.trim();
     final password = _signInPassCtrl.text;
-
-    if (identifier.isEmpty || password.isEmpty) {
-      _showSnackbar('Please fill in all fields.', isError: true);
-      return;
-    }
 
     setState(() => _loading = true);
 
     try {
-      final session = await ApiService.login(
+      final result = await ApiService.beginLogin(
         usernameOrEmail: identifier,
         password: password,
       );
+      var session = result.session;
+      if (result.challenge case final challenge?) {
+        if (!mounted) return;
+        session = await verifyEmailChallenge(
+          context,
+          challenge: challenge,
+          registration: false,
+          resend: () => ApiService.beginLogin(
+            usernameOrEmail: identifier,
+            password: password,
+          ),
+        );
+      }
+      if (mounted) _signInPassCtrl.clear();
+      if (session == null) {
+        if (mounted) setState(() => _loading = false);
+        return;
+      }
       if (!_continueSignIn(session)) return;
       await ThemeController.loadForCurrentUser();
 
       if (!_continueSignIn(session) || !mounted) return;
 
       // Centered success popup. The dashboard opens after it closes.
-      await showSuccessPopup(context, message: 'Login successful!');
+      if (result.challenge == null) {
+        await showSuccessPopup(context, message: 'Login successful!');
+      }
 
       if (!_continueSignIn(session) || !mounted) return;
 
+      final role = session.role;
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(builder: (_) => _destination(session.role)),
+        MaterialPageRoute(builder: (_) => _destination(role)),
       );
     } catch (e) {
       if (!mounted) return;
@@ -204,52 +187,40 @@ class _LoginScreenState extends State<LoginScreen>
   }
 
   Future<void> _submitRegister() async {
-    if (_loading) return;
+    if (_loading || !validateFields(_registerForm.currentState)) return;
     final username = _regUsernameCtrl.text.trim();
     final email = _regEmailCtrl.text.trim();
     final password = _regPassCtrl.text;
-    final confirm = _regConfirmPassCtrl.text;
-
-    if (username.isEmpty ||
-        email.isEmpty ||
-        password.isEmpty ||
-        confirm.isEmpty) {
-      _showSnackbar('Please fill in all fields.', isError: true);
-      return;
-    }
-
-    if (username.length < 3 || username.length > 50) {
-      _showSnackbar('Username must be 3–50 characters.', isError: true);
-      return;
-    }
-    if (!RegExp(
-      r'^[^@\s]+@gmail\.com$',
-      caseSensitive: false,
-    ).hasMatch(email)) {
-      _showSnackbar('Enter a valid Gmail address.', isError: true);
-      return;
-    }
-    if (password.length < 8) {
-      _showSnackbar('Password must be at least 8 characters.', isError: true);
-      return;
-    }
-
-    if (password != confirm) {
-      setState(() => _confirmMismatch = true);
-      return;
-    }
-
-    setState(() {
-      _confirmMismatch = false;
-      _loading = true;
-    });
+    setState(() => _loading = true);
 
     try {
-      final session = await ApiService.register(
+      final result = await ApiService.beginRegistration(
         username: username,
         email: email,
         password: password,
       );
+      var session = result.session;
+      if (result.challenge case final challenge?) {
+        if (!mounted) return;
+        session = await verifyEmailChallenge(
+          context,
+          challenge: challenge,
+          registration: true,
+          resend: () => ApiService.beginRegistration(
+            username: username,
+            email: email,
+            password: password,
+          ),
+        );
+      }
+      if (mounted) {
+        _regPassCtrl.clear();
+        _regConfirmPassCtrl.clear();
+      }
+      if (session == null) {
+        if (mounted) setState(() => _loading = false);
+        return;
+      }
       if (!_continueSignIn(session)) return;
       await ThemeController.loadForCurrentUser();
 
@@ -258,8 +229,9 @@ class _LoginScreenState extends State<LoginScreen>
       setState(() => _loading = false);
       _showSnackbar('Account created successfully!');
 
+      final role = session.role;
       Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => _destination(session.role)),
+        MaterialPageRoute(builder: (_) => _destination(role)),
         (route) => false,
       );
     } catch (e) {
@@ -280,6 +252,18 @@ class _LoginScreenState extends State<LoginScreen>
     if (mounted) return true;
     ApiService.logout();
     return false;
+  }
+
+  Future<void> _forgotPassword() async {
+    final notice = await openPasswordRecovery(
+      context,
+      _signInIdentifierCtrl.text,
+    );
+    if (!mounted || notice == null) return;
+    _signInPassCtrl.clear();
+    _regPassCtrl.clear();
+    _regConfirmPassCtrl.clear();
+    _showSnackbar(notice);
   }
 
   Widget _destination(AccountRole role) => switch (role) {
@@ -548,16 +532,10 @@ class _LoginScreenState extends State<LoginScreen>
         const SizedBox(height: 24),
         _buildTabBar(compact: compact),
         const SizedBox(height: 24),
-        AnimatedSwitcher(
-          duration: const Duration(milliseconds: 220),
-          switchInCurve: Curves.easeOut,
-          switchOutCurve: Curves.easeIn,
-          transitionBuilder: (child, anim) =>
-              FadeTransition(opacity: anim, child: child),
-          child: _tab.index == 0
-              ? _buildSignInForm(compact: compact)
-              : _buildRegisterForm(compact: compact),
-        ),
+        if (_tab.index == 0)
+          _buildSignInForm(compact: compact)
+        else
+          _buildRegisterForm(compact: compact),
       ],
     );
     return Container(
@@ -621,7 +599,7 @@ class _LoginScreenState extends State<LoginScreen>
         labelPadding: compact
             ? const EdgeInsets.symmetric(horizontal: 8)
             : null,
-        onTap: (_) => setState(() => _confirmMismatch = false),
+        onTap: (_) => setState(() {}),
         dividerColor: Colors.transparent,
         indicator: BoxDecoration(
           color: LandingColors.primary,
@@ -646,94 +624,128 @@ class _LoginScreenState extends State<LoginScreen>
   // ── Sign In Form ──────────────────────────────────────────────────────────
 
   Widget _buildSignInForm({required bool compact}) {
-    return Column(
-      key: const ValueKey('signin'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _buildField(
-          controller: _signInIdentifierCtrl,
-          label: 'Email or Username',
-          hint: 'Enter your email or username',
-          icon: AppIcons.email,
-          keyboardType: TextInputType.emailAddress,
-        ),
-        const SizedBox(height: 14),
-        _buildPasswordField(
-          controller: _signInPassCtrl,
-          label: 'Password',
-          obscure: _signInObscure,
-          onToggle: () => setState(() => _signInObscure = !_signInObscure),
-        ),
-        const SizedBox(height: 24),
-        _buildSubmitButton(label: 'Sign In', onPressed: _submitSignIn),
-        const SizedBox(height: 20),
-        _buildSwitchPrompt(
-          compact: compact,
-          message: "Don't have an account?  ",
-          action: 'Register',
-          onTap: () => setState(() => _tab.animateTo(1)),
-        ),
-      ],
+    return Form(
+      key: _signInForm,
+      child: Column(
+        key: const ValueKey('signin'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildField(
+            controller: _signInIdentifierCtrl,
+            label: 'Email or Username',
+            hint: 'Enter your email or username',
+            icon: AppIcons.email,
+            keyboardType: TextInputType.emailAddress,
+            validator: (value) => (value ?? '').trim().isEmpty
+                ? 'Enter your username or email.'
+                : null,
+          ),
+          const SizedBox(height: 14),
+          _buildPasswordField(
+            controller: _signInPassCtrl,
+            label: 'Password',
+            obscure: _signInObscure,
+            validator: (value) =>
+                (value ?? '').isEmpty ? 'Enter your password.' : null,
+            onSubmitted: (_) => _submitSignIn(),
+            onToggle: () => setState(() => _signInObscure = !_signInObscure),
+          ),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: TextButton(
+              onPressed: _loading ? null : _forgotPassword,
+              style: TextButton.styleFrom(minimumSize: const Size(48, 44)),
+              child: const Text('Forgot password?'),
+            ),
+          ),
+          _buildSubmitButton(label: 'Sign In', onPressed: _submitSignIn),
+          const SizedBox(height: 20),
+          _buildSwitchPrompt(
+            compact: compact,
+            message: "Don't have an account?  ",
+            action: 'Register',
+            onTap: () => setState(() => _tab.animateTo(1)),
+          ),
+        ],
+      ),
     );
   }
 
   // ── Register Form ─────────────────────────────────────────────────────────
 
   Widget _buildRegisterForm({required bool compact}) {
-    final strength = _passwordStrength(_regPassCtrl.text);
-    return Column(
-      key: const ValueKey('register'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _buildField(
-          controller: _regUsernameCtrl,
-          label: 'Username',
-          hint: 'Enter a username',
-          icon: AppIcons.profile,
-        ),
-        const SizedBox(height: 14),
-        _buildField(
-          controller: _regEmailCtrl,
-          label: 'Email Address',
-          hint: 'you@gmail.com',
-          icon: AppIcons.email,
-          keyboardType: TextInputType.emailAddress,
-        ),
-        const SizedBox(height: 14),
-        _buildPasswordField(
-          controller: _regPassCtrl,
-          label: 'Password',
-          obscure: _regObscure,
-          onToggle: () => setState(() => _regObscure = !_regObscure),
-          onChanged: (_) => setState(() {}),
-        ),
-        if (_regPassCtrl.text.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          _buildStrengthBar(strength),
+    return Form(
+      key: _registerForm,
+      child: Column(
+        key: const ValueKey('register'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildField(
+            controller: _regUsernameCtrl,
+            label: 'Username',
+            hint: 'Enter a username',
+            icon: AppIcons.profile,
+            validator: (value) {
+              final length = (value ?? '').trim().runes.length;
+              return length < 3 || length > 50 ? 'Use 3–50 characters.' : null;
+            },
+          ),
+          const SizedBox(height: 14),
+          _buildField(
+            controller: _regEmailCtrl,
+            label: 'Email Address',
+            hint: 'you@gmail.com',
+            icon: AppIcons.email,
+            keyboardType: TextInputType.emailAddress,
+            validator: (value) {
+              final email = (value ?? '').trim();
+              return email.length <= 100 &&
+                      RegExp(
+                        r'^[^@\s]+@gmail\.com$',
+                        caseSensitive: false,
+                      ).hasMatch(email)
+                  ? null
+                  : 'Enter a valid Gmail address.';
+            },
+          ),
+          const SizedBox(height: 14),
+          _buildPasswordField(
+            controller: _regPassCtrl,
+            label: 'Password',
+            obscure: _regObscure,
+            onToggle: () => setState(() => _regObscure = !_regObscure),
+            focusNode: _newPasswordFocus,
+            validator: validateNewPassword,
+          ),
+          PasswordRequirements(
+            controller: _regPassCtrl,
+            focusNode: _newPasswordFocus,
+          ),
+          const SizedBox(height: 14),
+          _buildPasswordField(
+            controller: _regConfirmPassCtrl,
+            label: 'Confirm Password',
+            obscure: _regConfirmObscure,
+            onToggle: () =>
+                setState(() => _regConfirmObscure = !_regConfirmObscure),
+            recheckWhen: _regPassCtrl,
+            validator: (value) => confirmNewPassword(value, _regPassCtrl.text),
+            onSubmitted: (_) => _submitRegister(),
+          ),
+          const SizedBox(height: 24),
+          _buildSubmitButton(
+            label: 'Create Account',
+            onPressed: _submitRegister,
+          ),
+          const SizedBox(height: 20),
+          _buildSwitchPrompt(
+            compact: compact,
+            message: 'Already have an account?  ',
+            action: 'Sign In',
+            onTap: () => setState(() => _tab.animateTo(0)),
+          ),
         ],
-        const SizedBox(height: 14),
-        _buildPasswordField(
-          controller: _regConfirmPassCtrl,
-          label: 'Confirm Password',
-          obscure: _regConfirmObscure,
-          onToggle: () =>
-              setState(() => _regConfirmObscure = !_regConfirmObscure),
-          isError: _confirmMismatch,
-          errorText: 'Passwords do not match',
-          onChanged: (_) {
-            if (_confirmMismatch) setState(() => _confirmMismatch = false);
-          },
-        ),
-        const SizedBox(height: 24),
-        _buildSubmitButton(label: 'Create Account', onPressed: _submitRegister),
-        const SizedBox(height: 20),
-        _buildSwitchPrompt(
-          compact: compact,
-          message: 'Already have an account?  ',
-          action: 'Sign In',
-          onTap: () => setState(() => _tab.animateTo(0)),
-        ),
-      ],
+      ),
     );
   }
 
@@ -745,8 +757,11 @@ class _LoginScreenState extends State<LoginScreen>
     required String hint,
     required IconData icon,
     TextInputType keyboardType = TextInputType.text,
+    required FormFieldValidator<String> validator,
   }) {
-    return TextField(
+    return SmartTextFormField(
+      validator: validator,
+      enabled: !_loading,
       controller: controller,
       keyboardType: keyboardType,
       style: TextStyle(color: LandingColors.textPrimary, fontSize: 14),
@@ -763,14 +778,23 @@ class _LoginScreenState extends State<LoginScreen>
     required String label,
     required bool obscure,
     required VoidCallback onToggle,
-    bool isError = false,
-    String? errorText,
-    ValueChanged<String>? onChanged,
+    required FormFieldValidator<String> validator,
+    FocusNode? focusNode,
+    Listenable? recheckWhen,
+    ValueChanged<String>? onSubmitted,
   }) {
-    return TextField(
+    return SmartTextFormField(
       controller: controller,
+      validator: validator,
+      focusNode: focusNode,
+      recheckWhen: recheckWhen,
+      enabled: !_loading,
       obscureText: obscure,
-      onChanged: onChanged,
+      validateOnBlur: false,
+      onFieldSubmitted: onSubmitted,
+      textInputAction: onSubmitted == null
+          ? TextInputAction.next
+          : TextInputAction.done,
       style: TextStyle(color: LandingColors.textPrimary, fontSize: 14),
       decoration: InputDecoration(
         labelText: label,
@@ -790,53 +814,14 @@ class _LoginScreenState extends State<LoginScreen>
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(LandingRadius.control),
-          borderSide: BorderSide(
-            color: isError ? AppColors.rose : LandingColors.border,
-          ),
+          borderSide: BorderSide(color: LandingColors.border),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(LandingRadius.control),
-          borderSide: BorderSide(
-            color: isError ? AppColors.rose : LandingColors.primary,
-            width: 1.5,
-          ),
+          borderSide: BorderSide(color: LandingColors.primary, width: 1.5),
         ),
-        errorText: isError ? errorText : null,
         errorStyle: const TextStyle(color: AppColors.rose, fontSize: 12),
       ),
-    );
-  }
-
-  Widget _buildStrengthBar(int strength) {
-    final color = _strengthColor(strength);
-    return Row(
-      children: [
-        Expanded(
-          child: Row(
-            children: List.generate(4, (i) {
-              return Expanded(
-                child: Container(
-                  margin: EdgeInsets.only(right: i < 3 ? 5 : 0),
-                  height: 3,
-                  decoration: BoxDecoration(
-                    color: i < strength ? color : LandingColors.border,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-              );
-            }),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Text(
-          _strengthLabel(strength),
-          style: TextStyle(
-            color: color,
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ],
     );
   }
 

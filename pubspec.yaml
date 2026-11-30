@@ -67,6 +67,7 @@ flutter:
 
   assets:
     - assets/images/dashboard_isometric_house.png
+    - assets/images/eforecast_mark.png
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

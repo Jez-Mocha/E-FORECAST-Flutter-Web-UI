@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../widgets/smart_text_form_field.dart';
+
 import 'package:flutter/services.dart';
 
 import '../landing/landing_widgets.dart'
@@ -84,7 +87,7 @@ class _AddHouseholdScreenState extends State<AddHouseholdScreen> {
   Future<void> _save() async {
     // Stops double taps and a second Enter key press while saving.
     if (_isSaving) return;
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (!validateFields(_formKey.currentState)) return;
 
     setState(() {
       _isSaving = true;
@@ -233,7 +236,6 @@ class _AddHouseholdScreenState extends State<AddHouseholdScreen> {
     return Form(
       key: _formKey,
       // Errors appear after the user has interacted with a field.
-      autovalidateMode: AutovalidateMode.onUserInteraction,
       child: LayoutBuilder(
         builder: (context, constraints) {
           // Pairs of fields sit side by side when there is room.
@@ -394,6 +396,7 @@ class _AddHouseholdScreenState extends State<AddHouseholdScreen> {
   Widget _providerField() {
     final existingProvider = _existingProvider;
     return DropdownButtonFormField<String>(
+      autovalidateMode: AutovalidateMode.onUserInteractionIfError,
       initialValue: _providerCode,
       isExpanded: true,
       menuMaxHeight: 320,
@@ -475,7 +478,7 @@ class _AddHouseholdScreenState extends State<AddHouseholdScreen> {
     bool last = false,
     bool readOnly = false,
   }) {
-    return TextFormField(
+    return SmartTextFormField(
       controller: controller,
       validator: validator,
       enabled: !_isSaving,

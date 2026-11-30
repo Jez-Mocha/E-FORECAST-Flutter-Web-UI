@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/smart_text_form_field.dart';
+
 import '../models/billing_data.dart';
 import '../models/household.dart';
 import '../services/api_service.dart';
@@ -53,7 +55,6 @@ class _HistoricalConsumptionScreenState
   bool _reviewing = false;
   bool _loading = false;
   bool _saving = false;
-  bool _validateEdits = false;
 
   @override
   void dispose() {
@@ -87,7 +88,6 @@ class _HistoricalConsumptionScreenState
       _confirming = false;
       _entries = _createEntries(_currentMonth);
       _reviewing = false;
-      _validateEdits = false;
       _saveError = null;
     });
     _loadSavedMonths();
@@ -116,7 +116,6 @@ class _HistoricalConsumptionScreenState
     setState(() {
       _reviewing = draft != null;
       _confirming = false;
-      _validateEdits = false;
       _saveError = null;
       _retainedEntries.clear();
       _detectedEnd = null;
@@ -175,10 +174,9 @@ class _HistoricalConsumptionScreenState
   }
 
   List<MonthlyConsumption>? _validatedRecords() {
-    setState(() => _validateEdits = true);
     final form = _formKey.currentState;
     if (form == null && !_confirming) return null;
-    if (form != null && !form.validate()) return null;
+    if (form != null && !validateFields(form)) return null;
     final entries = _newEntries.toList();
     if (entries.length < 6) {
       setState(() {
@@ -466,7 +464,6 @@ class _HistoricalConsumptionScreenState
         );
         return _entryForMonth(month);
       });
-      _validateEdits = false;
       _saveError = null;
     });
     _scrollManualToStart();
@@ -657,13 +654,7 @@ class _HistoricalConsumptionScreenState
     return GlassCard(
       blur: 0,
       padding: const EdgeInsets.all(16),
-      child: Form(
-        key: _formKey,
-        autovalidateMode: _validateEdits
-            ? AutovalidateMode.onUserInteraction
-            : AutovalidateMode.disabled,
-        child: content,
-      ),
+      child: Form(key: _formKey, child: content),
     );
   }
 
@@ -774,11 +765,7 @@ class _HistoricalConsumptionScreenState
     final label = _readableMonth(month);
     final saved = _savedMonths?.contains(month) ?? false;
     final invalid = MonthlyConsumption.validateKwh(entry.kwh) != null;
-    final hasError =
-        saved ||
-        (invalid &&
-            (entry.kwh.trim().isNotEmpty ||
-                (_validateEdits && !entry.uncertain)));
+    final hasError = saved;
     final complete = !hasError && !invalid && !entry.uncertain;
     final uncertain = !saved && entry.uncertain;
     final warning = Theme.of(context).brightness == Brightness.dark
@@ -821,7 +808,7 @@ class _HistoricalConsumptionScreenState
                   constraints: const BoxConstraints(maxWidth: 144),
                   child: Semantics(
                     label: 'Consumption in kWh for $label',
-                    child: TextFormField(
+                    child: SmartTextFormField(
                       key: ValueKey('manual-kwh-${entry.month}'),
                       initialValue: entry.kwh,
                       enabled: !_saving,

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import './smart_text_form_field.dart';
+
 import '../models/electricity_provider.dart';
 import '../services/api_service.dart';
 import '../theme/app_icons.dart';
@@ -12,10 +14,12 @@ class AdminRateForm extends StatefulWidget {
     super.key,
     required this.onSaved,
     required this.onApiError,
+    this.onCancel,
   });
 
   final VoidCallback onSaved;
   final ValueChanged<ApiException> onApiError;
+  final VoidCallback? onCancel;
 
   @override
   State<AdminRateForm> createState() => _AdminRateFormState();
@@ -74,7 +78,7 @@ class _AdminRateFormState extends State<AdminRateForm> {
   }
 
   Future<void> _save() async {
-    if (_saving || !(_form.currentState?.validate() ?? false)) return;
+    if (_saving || !validateFields(_form.currentState)) return;
     setState(() {
       _saving = true;
       _error = null;
@@ -168,6 +172,8 @@ class _AdminRateFormState extends State<AdminRateForm> {
                   SizedBox(
                     width: width,
                     child: DropdownButtonFormField<String>(
+                      autovalidateMode:
+                          AutovalidateMode.onUserInteractionIfError,
                       initialValue: _provider,
                       decoration: const InputDecoration(
                         labelText: 'Electricity Provider',
@@ -191,7 +197,7 @@ class _AdminRateFormState extends State<AdminRateForm> {
                   ),
                   SizedBox(
                     width: width,
-                    child: TextFormField(
+                    child: SmartTextFormField(
                       controller: _rate,
                       readOnly: _saving,
                       keyboardType: const TextInputType.numberWithOptions(
@@ -206,7 +212,7 @@ class _AdminRateFormState extends State<AdminRateForm> {
                   ),
                   SizedBox(
                     width: width,
-                    child: TextFormField(
+                    child: SmartTextFormField(
                       controller: _date,
                       readOnly: true,
                       onTap: _saving ? null : _pickDate,
@@ -221,7 +227,7 @@ class _AdminRateFormState extends State<AdminRateForm> {
                   ),
                   SizedBox(
                     width: width,
-                    child: TextFormField(
+                    child: SmartTextFormField(
                       controller: _end,
                       readOnly: true,
                       onTap: _saving ? null : () => _pickDate(end: true),
@@ -239,7 +245,7 @@ class _AdminRateFormState extends State<AdminRateForm> {
             },
           ),
           const SizedBox(height: AppSpacing.md),
-          TextFormField(
+          SmartTextFormField(
             controller: _source,
             readOnly: _saving,
             keyboardType: TextInputType.url,
@@ -247,7 +253,7 @@ class _AdminRateFormState extends State<AdminRateForm> {
             validator: _validateSource,
           ),
           const SizedBox(height: AppSpacing.md),
-          TextFormField(
+          SmartTextFormField(
             controller: _remarks,
             readOnly: _saving,
             decoration: const InputDecoration(labelText: 'Remarks (optional)'),
@@ -266,9 +272,20 @@ class _AdminRateFormState extends State<AdminRateForm> {
             ),
           ],
           const SizedBox(height: AppSpacing.lg),
-          ElevatedButton(
-            onPressed: _saving ? null : _save,
-            child: Text(_saving ? 'Saving…' : 'Save Rate'),
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            children: [
+              FilledButton(
+                onPressed: _saving ? null : _save,
+                child: Text(_saving ? 'Saving…' : 'Save rate'),
+              ),
+              if (widget.onCancel != null)
+                TextButton(
+                  onPressed: _saving ? null : widget.onCancel,
+                  child: const Text('Cancel'),
+                ),
+            ],
           ),
         ],
       ),

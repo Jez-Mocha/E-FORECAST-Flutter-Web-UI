@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../widgets/smart_text_form_field.dart';
+
 import 'package:flutter/services.dart';
 
 import '../models/billing_data.dart';
@@ -29,7 +32,6 @@ class RecordConsumptionScreen extends StatefulWidget {
 
 class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _currentFieldKey = GlobalKey<FormFieldState<String>>();
 
   final _dateCtrl = TextEditingController();
   final _previousDateCtrl = TextEditingController();
@@ -40,7 +42,6 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
   DateTime? _previousDate;
   // True while the reading is being sent (shows "Saving…").
   bool _isSaving = false;
-  bool _validateEdits = false;
 
   // True while the last saved reading is being loaded.
   bool _isLoadingPrevious = false;
@@ -159,18 +160,11 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
     });
   }
 
-  void _onPreviousChanged(String _) {
-    if (_currentCtrl.text.trim().isNotEmpty) {
-      _currentFieldKey.currentState?.validate();
-    }
-  }
-
   /// Checks the form, sends the reading to the backend and handles the result.
   Future<void> _submit() async {
     // Stops double taps and a second Enter key press while saving.
     if (_isSaving || _meterHistoryPending) return;
-    if (!_validateEdits) setState(() => _validateEdits = true);
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (!validateFields(_formKey.currentState)) return;
 
     // Sample or unsaved households have no server ID.
     final householdId = widget.household.id;
@@ -356,9 +350,6 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
       child: Form(
         key: _formKey,
         // Prefilling saved values must not show errors before the user submits.
-        autovalidateMode: _validateEdits
-            ? AutovalidateMode.onUserInteraction
-            : AutovalidateMode.disabled,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -485,11 +476,10 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
         helper: _previousHelper,
         icon: AppIcons.meter,
         validator: _validatePrevious,
-        onChanged: _onPreviousChanged,
         readOnly: _meterHistoryPending || _lastReading != null,
       ),
       _meterField(
-        fieldKey: _currentFieldKey,
+        recheckWhen: _previousCtrl,
         controller: _currentCtrl,
         label: 'Current meter reading',
         hint: 'e.g. 223.50',
@@ -536,7 +526,7 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
     required VoidCallback? onTap,
     String? Function(String?)? validator,
   }) {
-    return TextFormField(
+    return SmartTextFormField(
       controller: controller,
       readOnly: true,
       canRequestFocus: onTap != null && !_isSaving,
@@ -643,16 +633,14 @@ class _RecordConsumptionScreenState extends State<RecordConsumptionScreen> {
     required String helper,
     required IconData icon,
     required String? Function(String?) validator,
-    GlobalKey<FormFieldState<String>>? fieldKey,
-    ValueChanged<String>? onChanged,
+    Listenable? recheckWhen,
     bool readOnly = false,
     bool last = false,
   }) {
-    return TextFormField(
-      key: fieldKey,
+    return SmartTextFormField(
       controller: controller,
       validator: validator,
-      onChanged: onChanged,
+      recheckWhen: recheckWhen,
       enabled: !_isSaving,
       readOnly: readOnly,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),

@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 
 import '../models/account_profile.dart';
+import '../models/auth_challenge.dart';
 import '../models/auth_session.dart';
 import '../models/billing_data.dart';
 import '../models/consumption_record.dart';
@@ -111,29 +113,68 @@ class ApiService {
     }
   }
 
+  static bool canTrustDevice(AuthChallenge challenge) =>
+      kIsWeb && challenge.household && challenge.deviceCookieAvailable;
+
   static Future<AuthSession> login({
     required String usernameOrEmail,
     required String password,
-  }) => _authenticate('/api/auth/login', {
-    'username_or_email': usernameOrEmail.trim(),
-    'password': password,
-  });
+  }) async => _requireSession(
+    await beginLogin(usernameOrEmail: usernameOrEmail, password: password),
+  );
 
   static Future<AuthSession> register({
     required String username,
     required String email,
     required String password,
-  }) => _authenticate('/api/auth/register', {
+  }) async => _requireSession(
+    await beginRegistration(
+      username: username,
+      email: email,
+      password: password,
+    ),
+  );
+
+  static AuthSession _requireSession(AuthStart result) =>
+      result.session ??
+      (throw const ApiException(
+        'Complete email verification to continue.',
+        code: 'OTP_REQUIRED',
+      ));
+
+  static Future<AuthStart> beginLogin({
+    required String usernameOrEmail,
+    required String password,
+  }) => _beginAuth('/api/auth/login', {
+    'username_or_email': usernameOrEmail.trim(),
+    'password': password,
+  });
+
+  static Future<AuthStart> beginRegistration({
+    required String username,
+    required String email,
+    required String password,
+  }) => _beginAuth('/api/auth/register', {
     'username': username.trim(),
     'email': email.trim().toLowerCase(),
     'password': password,
   });
 
-  static Future<AuthSession> _authenticate(
+  static Future<AuthStart> _beginAuth(
     String path,
     Map<String, dynamic> body,
   ) async {
     final result = await _request(path, body: body, authenticated: false);
+    if (result['status'] == 'otp_required') {
+      return (
+        session: null,
+        challenge: _parse(() => AuthChallenge.fromJson(result)),
+      );
+    }
+    return (session: _acceptSession(result), challenge: null);
+  }
+
+  static AuthSession _acceptSession(Map<String, dynamic> result) {
     final session = _parse(() => AuthSession.fromJson(result));
     _expiryTimer?.cancel();
     _session = session;
@@ -142,6 +183,80 @@ class ApiService {
       () => _expire(session),
     );
     return session;
+  }
+
+  static Future<AuthSession> verifyAuthentication({
+    required String challengeId,
+    required String otp,
+    required bool registration,
+    required bool trustDevice,
+  }) async {
+    final result = await _request(
+      registration ? '/api/auth/register/verify' : '/api/auth/login/verify',
+      body: {
+        'challenge_id': challengeId,
+        'otp': otp,
+        if (!registration) 'trust_device': trustDevice,
+        if (!registration && kIsWeb) 'use_device_cookie': true,
+      },
+      authenticated: false,
+    );
+    return _acceptSession(result);
+  }
+
+  static Future<AuthChallenge> requestPasswordReset(
+    String email, {
+    String? previousChallengeId,
+  }) async {
+    final result = await _request(
+      '/api/auth/forgot-password',
+      body: {
+        'email': email.trim().toLowerCase(),
+        'previous_challenge_id': ?previousChallengeId,
+      },
+      authenticated: false,
+    );
+    return _parse(() => AuthChallenge.fromJson(result));
+  }
+
+  static Future<PasswordResetGrant> verifyPasswordReset({
+    required String challengeId,
+    required String otp,
+  }) async {
+    final result = await _request(
+      '/api/auth/forgot-password/verify',
+      body: {'challenge_id': challengeId, 'otp': otp},
+      authenticated: false,
+    );
+    return _parse(() => PasswordResetGrant.fromJson(result));
+  }
+
+  static Future<bool> resetPassword({
+    required String resetToken,
+    required String password,
+  }) async {
+    await _request(
+      '/api/auth/reset-password',
+      body: {'reset_token': resetToken, 'password': password},
+      authenticated: false,
+    );
+    return _clearPasswordSession();
+  }
+
+  static Future<bool> changePassword({
+    required String currentPassword,
+    required String password,
+  }) async {
+    await _request(
+      '/api/auth/change-password',
+      body: {'current_password': currentPassword, 'password': password},
+    );
+    return _clearPasswordSession();
+  }
+
+  static Future<bool> _clearPasswordSession() async {
+    logout();
+    return true;
   }
 
   static void logout() {
@@ -397,6 +512,17 @@ class ApiService {
     return _parse(() => ForecastResult.fromJson(result));
   }
 
+  static Future<List<ForecastResult>> getForecastHistory(
+    int householdId,
+  ) async {
+    final rows = await _getList(
+      '/api/forecasts',
+      'forecasts',
+      query: {'household_id': '$householdId'},
+    );
+    return _parse(() => rows.map(ForecastResult.fromJson).toList());
+  }
+
   static Future<AccountProfile> getMyProfile() async {
     final result = await _request('/api/users/me');
     return _parse(() => AccountProfile.fromJson(result));
@@ -416,6 +542,10 @@ class ApiService {
 
   static Future<List<Map<String, dynamic>>> getAdminUsers() =>
       _getList('/api/admin/users', 'users');
+
+  static Future<void> deleteAdminHouseholdUser(int userId) async {
+    await _request('/api/admin/users/$userId', method: 'DELETE');
+  }
 
   static Future<List<Map<String, dynamic>>> getAdminHouseholds() =>
       _getList('/api/admin/households', 'households');
@@ -508,7 +638,11 @@ class ApiService {
       _expire(active);
       throw _sessionExpired;
     }
-    final uri = Uri.parse('$baseUrl$path').replace(queryParameters: query);
+    final uri =
+        (baseUrl.isEmpty && kIsWeb
+                ? Uri.base.resolve(path)
+                : Uri.parse('$baseUrl$path'))
+            .replace(queryParameters: query);
 
     if (imageBytes != null && _isRenderHosted(uri)) {
       await _warmOcrBackend(onWarmingChanged);
@@ -583,14 +717,18 @@ class ApiService {
                     'OCR_BUSY',
                     'OCR_TIMEOUT',
                     'OCR_UNAVAILABLE',
-                  }.contains(code))
+                  }.contains(code)) &&
+              code != 'OTP_DELIVERY_UNAVAILABLE'
           ? 'The server had a problem. Please try again later.'
           : validationMessage ??
                 message ??
                 'The request failed (HTTP ${response.statusCode}).',
       statusCode: response.statusCode,
       code: code,
-      retryAfter: imageBytes != null && code == 'OCR_BUSY'
+      retryAfter:
+          (imageBytes != null && code == 'OCR_BUSY') ||
+              (path.startsWith('/api/auth/') &&
+                  response.headers.containsKey('retry-after'))
           ? _retryAfter(response.headers['retry-after'])
           : null,
     );

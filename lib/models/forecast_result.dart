@@ -1,4 +1,4 @@
-/// The result of a forecast, as returned by the backend (POST /api/forecasts).
+/// A generated or saved forecast returned by the backend.
 class ForecastResult {
   /// The id of the forecast saved on the server.
   final int forecastId;
@@ -9,6 +9,8 @@ class ForecastResult {
   /// Estimated bill in PHP for that predicted use.
   final double estimatedBill;
   final DateTime? month;
+  final DateTime? forecastDate;
+  final DateTime? createdAt;
   final String? provider;
   final double? ratePerKwh;
   final DateTime? rateEffectiveDate;
@@ -23,6 +25,8 @@ class ForecastResult {
     required this.predictedKwh,
     required this.estimatedBill,
     this.month,
+    this.forecastDate,
+    this.createdAt,
     this.provider,
     this.ratePerKwh,
     this.rateEffectiveDate,
@@ -48,6 +52,8 @@ class ForecastResult {
           _toDouble(json['estimated_bill']) ??
           (throw const FormatException('Missing estimated bill')),
       month: DateTime.tryParse('${json['forecast_month']}-01'),
+      forecastDate: DateTime.tryParse('${json['forecast_date']}'),
+      createdAt: DateTime.tryParse('${json['created_at']}'),
       provider: json['provider'] as String?,
       ratePerKwh: _toDouble(json['rate_per_kwh']),
       rateEffectiveDate: DateTime.tryParse('${json['rate_effective_date']}'),

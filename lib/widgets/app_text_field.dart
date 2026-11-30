@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import './smart_text_form_field.dart';
+
 class AppTextField extends StatelessWidget {
   final String label;
   final String? hint;
@@ -22,7 +24,7 @@ class AppTextField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TextFormField(
+    return SmartTextFormField(
       controller: controller,
       validator: validator,
       maxLines: obscureText ? 1 : maxLines,

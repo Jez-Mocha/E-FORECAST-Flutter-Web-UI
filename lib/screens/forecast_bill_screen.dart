@@ -191,6 +191,12 @@ class _ForecastBillScreenState extends State<ForecastBillScreen> {
   /// Back link: returns to the household dashboard.
   void _goBack() => Navigator.of(context).pop();
 
+  void _openForecastHistory() => Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) => _ForecastHistoryScreen(household: widget.household),
+    ),
+  );
+
   // ── Build ─────────────────────────────────────────────────────────────────
 
   @override
@@ -287,6 +293,14 @@ class _ForecastBillScreenState extends State<ForecastBillScreen> {
               icon: AppIcons.forecastBold,
               violet: true,
               content: _buildBody(stackStats: stackStats),
+              secondaryAction: widget.household.id == null
+                  ? null
+                  : _PanelAction(
+                      label: 'View Forecast History',
+                      icon: AppIcons.history,
+                      onPressed: _openForecastHistory,
+                      outlined: true,
+                    ),
             );
             if (sideBySide) {
               return IntrinsicHeight(
@@ -588,11 +602,13 @@ class _PanelAction {
     required this.label,
     required this.onPressed,
     this.outlined = false,
+    this.icon,
   });
 
   final String label;
   final VoidCallback onPressed;
   final bool outlined;
+  final IconData? icon;
 }
 
 /// Shared frame and bottom-aligned action for a billing or forecast state.
@@ -602,12 +618,14 @@ class _ForecastPanel extends StatelessWidget {
     required this.icon,
     required this.content,
     this.violet = false,
+    this.secondaryAction,
   });
 
   final String title;
   final IconData icon;
   final _PanelContent content;
   final bool violet;
+  final _PanelAction? secondaryAction;
 
   @override
   Widget build(BuildContext context) {
@@ -618,6 +636,7 @@ class _ForecastPanel extends StatelessWidget {
         ? (violet ? const Color(0xFFC4ADFF) : const Color(0xFF94BCFF))
         : fill;
     final action = content.action;
+    final secondary = secondaryAction;
 
     return LandingCard(
       padding: AppLayout.isPhone(context)
@@ -682,13 +701,19 @@ class _ForecastPanel extends StatelessWidget {
               ),
             ],
           ),
-          if (action != null)
+          if (action != null || secondary != null)
             Padding(
               padding: const EdgeInsets.only(top: AppSpacing.xl),
-              child: _ForecastButton(
-                action: action,
-                accent: accent,
-                fill: fill,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (action != null)
+                    _ForecastButton(action: action, accent: accent, fill: fill),
+                  if (action != null && secondary != null)
+                    const SizedBox(height: AppSpacing.sm),
+                  if (secondary != null)
+                    _ForecastButton(action: secondary, accent: accent, fill: fill),
+                ],
               ),
             ),
         ],
@@ -729,20 +754,168 @@ class _ForecastButton extends StatelessWidget {
     );
     final label = Text(action.label, textAlign: TextAlign.center);
     if (action.outlined) {
-      return OutlinedButton(
+      final icon = action.icon;
+      return OutlinedButton.icon(
         onPressed: action.onPressed,
         style: style.copyWith(
           side: WidgetStatePropertyAll(
             BorderSide(color: accent.withValues(alpha: 0.55)),
           ),
         ),
-        child: label,
+        icon: icon == null ? null : Icon(icon),
+        label: label,
       );
     }
     return FilledButton(
       onPressed: action.onPressed,
       style: style.copyWith(backgroundColor: WidgetStatePropertyAll(fill)),
       child: label,
+    );
+  }
+}
+
+class _ForecastHistoryScreen extends StatefulWidget {
+  const _ForecastHistoryScreen({required this.household});
+
+  final Household household;
+
+  @override
+  State<_ForecastHistoryScreen> createState() => _ForecastHistoryScreenState();
+}
+
+class _ForecastHistoryScreenState extends State<_ForecastHistoryScreen> {
+  late Future<List<ForecastResult>> _history = _fetch();
+
+  Future<List<ForecastResult>> _fetch() =>
+      ApiService.getForecastHistory(widget.household.id!);
+
+  @override
+  Widget build(BuildContext context) => Theme(
+    data: AppTheme.lightTheme,
+    child: Scaffold(
+      backgroundColor: LandingColors.backgroundSoft,
+      body: Column(
+        children: [
+          const AppTopBar(),
+          Expanded(
+            child: LandingContainer(
+              maxWidth: AppLayout.contentMaxWidth,
+              child: FutureBuilder<List<ForecastResult>>(
+                future: _history,
+                builder: (context, snapshot) {
+                  final loading =
+                      snapshot.connectionState != ConnectionState.done;
+                  final forecasts = loading ? null : snapshot.data;
+                  final count = forecasts?.length ?? 0;
+                  return ListView.builder(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AppSpacing.xl,
+                    ),
+                    itemCount: count == 0 ? 2 : count + 1,
+                    itemBuilder: (context, index) => switch (index) {
+                      0 => Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          AppBackLink(
+                            label: 'Forecast & Bill',
+                            onPressed: () => Navigator.of(context).pop(),
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          Text(
+                            'Forecast History',
+                            style: TextStyle(
+                              color: LandingColors.textPrimary,
+                              fontSize: AppText.pageTitle,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            widget.household.name,
+                            style: TextStyle(
+                              color: LandingColors.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.xl),
+                        ],
+                      ),
+                      _ when loading => const Center(
+                        child: CircularProgressIndicator(
+                          semanticsLabel: 'Loading forecast history',
+                        ),
+                      ),
+                      _ when snapshot.hasError => LandingCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Semantics(
+                              liveRegion: true,
+                              child: const Text(
+                                'Could not load forecast history.',
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: () =>
+                                  setState(() => _history = _fetch()),
+                              child: const Text('Try Again'),
+                            ),
+                          ],
+                        ),
+                      ),
+                      _ when count == 0 => const LandingCard(
+                        child: Text(
+                          'No forecasts yet. Generate one from Forecast & Bill.',
+                        ),
+                      ),
+                      _ => _entry(context, forecasts![index - 1]),
+                    },
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _entry(BuildContext context, ForecastResult forecast) {
+    final dates = MaterialLocalizations.of(context);
+    final month = forecast.month;
+    final date = forecast.forecastDate;
+    final rate = forecast.ratePerKwh;
+    final created = forecast.createdAt;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+      child: LandingCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              month != null
+                  ? dates.formatMonthYear(month)
+                  : date != null
+                  ? dates.formatShortDate(date)
+                  : 'Billing period unavailable',
+              style: TextStyle(
+                color: LandingColors.textPrimary,
+                fontSize: AppText.cardTitle,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              'Predicted consumption · ${forecast.predictedKwh.toStringAsFixed(2)} kWh',
+            ),
+            Text('Estimated bill · ${_money(forecast.estimatedBill)}'),
+            Text(
+              'Original rate · ${rate == null ? 'Unavailable' : '${_rateMoney(rate)}/kWh'}',
+            ),
+            Text(
+              'Generated · ${created == null ? 'Unavailable' : dates.formatShortDate(created.toLocal())}',
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
