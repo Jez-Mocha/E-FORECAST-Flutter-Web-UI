@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/eforecast_mark.dart';
+
 import '../screens/login_screen.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_effects.dart';
@@ -202,15 +204,7 @@ class LandingLogo extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          width: 32,
-          height: 32,
-          decoration: BoxDecoration(
-            color: LandingColors.primary,
-            borderRadius: BorderRadius.circular(LandingRadius.control),
-          ),
-          child: const Icon(Icons.bolt_rounded, color: Colors.white, size: 20),
-        ),
+        const EForecastMark(size: 32, radius: LandingRadius.control),
         const SizedBox(width: 10),
         Text(
           'E-FORECAST',

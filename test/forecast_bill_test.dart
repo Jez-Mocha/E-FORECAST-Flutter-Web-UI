@@ -200,12 +200,11 @@ void main() {
           'Retry Bill Estimates',
         );
         final generate = find.widgetWithText(FilledButton, 'Generate Forecast');
-        expect(tester.getSize(retry), tester.getSize(generate));
-        expect(tester.getTopLeft(retry).dy, tester.getTopLeft(generate).dy);
-        await tester.tap(find.text('Retry Bill Estimates'));
+        expect(find.text('View Forecast History'), findsOneWidget);
+        await tester.tap(retry);
         await tester.pumpAndSettle();
         expect(find.text('Provider rate unavailable'), findsOneWidget);
-        await tester.tap(find.text('Generate Forecast'));
+        await tester.tap(generate);
         await tester.pumpAndSettle();
         expect(find.text('Monthly consumption history needed'), findsOneWidget);
         expect(

@@ -383,6 +383,7 @@ class _HouseholdHeader extends StatelessWidget {
                 label: 'Billing cycle',
                 value: billingDay == null ? null : 'Day $billingDay',
                 unit: 'of the month',
+                missingLabel: 'Not set',
               ),
             ],
           ),

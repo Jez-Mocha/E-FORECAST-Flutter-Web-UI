@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart' show Iconsax;
 
 import '../widgets/smart_text_form_field.dart';
+import '../widgets/eforecast_mark.dart';
 
 import '../landing/landing_widgets.dart' show ThemeToggleButton;
 import '../models/auth_session.dart';
@@ -26,18 +27,18 @@ class _AdminBrand extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      Image.asset(
-        'assets/images/eforecast_mark.png',
-        width: 38,
-        height: 38,
-        excludeFromSemantics: true,
-        filterQuality: FilterQuality.low,
-      ),
+      const EForecastMark(size: 38, radius: 10),
       const SizedBox(width: 10),
-      Text(
-        'E-FORECAST',
-        style: Theme.of(context).textTheme.titleSmall
-            ?.copyWith(fontWeight: FontWeight.w800, letterSpacing: .65),
+      Flexible(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            'E-FORECAST',
+            style: Theme.of(context).textTheme.titleSmall
+                ?.copyWith(fontWeight: FontWeight.w800, letterSpacing: .65),
+          ),
+        ),
       ),
     ],
   );
@@ -1255,7 +1256,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             _text(data['meter_number']),
             data['number_of_appliances']?.toString() ?? 'Unknown',
             _text(data['electricity_provider']),
-            _text(data['billing_cycle_day']),
+            data['billing_cycle_day']?.toString() ?? 'Unassigned',
             _text(data['address']),
             _text(data['owner']),
             _text(data['email']),
@@ -1266,7 +1267,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             onPressed: _canAccess && data['household_id'] is int
                 ? () => _editBillingCycle(data)
                 : null,
-            child: const Text('Edit Billing Cycle'),
+            child: Text(
+              data['billing_cycle_day'] == null
+                  ? 'Assign Billing Cycle'
+                  : 'Edit Billing Cycle',
+            ),
           ),
         ),
       ),
@@ -1545,7 +1550,9 @@ class _BillingCycleDialogState extends State<_BillingCycleDialog> {
   Widget build(BuildContext context) => PopScope(
     canPop: !_saving,
     child: AlertDialog(
-      title: const Text('Edit billing cycle'),
+      title: Text(
+        widget.day == null ? 'Assign billing cycle' : 'Edit billing cycle',
+      ),
       scrollable: true,
       content: Form(
         key: _form,
@@ -1557,6 +1564,8 @@ class _BillingCycleDialogState extends State<_BillingCycleDialog> {
               widget.name,
               style: const TextStyle(fontWeight: FontWeight.w700),
             ),
+            const SizedBox(height: AppSpacing.md),
+            const Text('Applies to current cycle estimates and new forecasts.'),
             const SizedBox(height: AppSpacing.md),
             SmartTextFormField(
               initialValue: widget.day?.toString(),

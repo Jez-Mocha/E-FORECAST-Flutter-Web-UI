@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import 'eforecast_mark.dart';
 import '../theme/app_colors.dart';
 
 class MinimalFooter extends StatelessWidget {
@@ -84,15 +86,7 @@ class MinimalFooter extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          width: 28,
-          height: 28,
-          decoration: BoxDecoration(
-            gradient: AppColors.primaryGradient,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: const Icon(Icons.bolt_rounded, color: Colors.white, size: 18),
-        ),
+        const EForecastMark(size: 28, radius: 8),
         const SizedBox(width: 10),
         const Column(
           crossAxisAlignment: CrossAxisAlignment.start,

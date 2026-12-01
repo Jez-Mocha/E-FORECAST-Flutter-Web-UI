@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import 'eforecast_mark.dart';
 import '../screens/login_screen.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_colors.dart';
@@ -77,15 +79,7 @@ class MinimalNavbar extends StatelessWidget {
   Widget _buildLogo() {
     return Row(
       children: [
-        Container(
-          width: 34,
-          height: 34,
-          decoration: BoxDecoration(
-            gradient: AppColors.primaryGradient,
-            borderRadius: BorderRadius.circular(9),
-          ),
-          child: const Icon(Icons.bolt_rounded, color: Colors.white, size: 20),
-        ),
+        const EForecastMark(size: 34, radius: 9),
         const SizedBox(width: 10),
         const Text(
           'E-FORECAST',

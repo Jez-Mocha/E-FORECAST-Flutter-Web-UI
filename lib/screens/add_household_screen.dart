@@ -46,9 +46,6 @@ class _AddHouseholdScreenState extends State<AddHouseholdScreen> {
   late final _appliancesCtrl = TextEditingController(
     text: widget.editDetailsFor?.numberOfAppliances?.toString(),
   );
-  late final _billingDayCtrl = TextEditingController(
-    text: widget.editDetailsFor?.billingCycleDay?.toString(),
-  );
   late String? _providerCode = _existingProvider;
 
   bool get _isEditing => widget.editDetailsFor != null;
@@ -76,7 +73,6 @@ class _AddHouseholdScreenState extends State<AddHouseholdScreen> {
     _streetCtrl.dispose();
     _cityCtrl.dispose();
     _appliancesCtrl.dispose();
-    _billingDayCtrl.dispose();
     super.dispose();
   }
 
@@ -109,7 +105,6 @@ class _AddHouseholdScreenState extends State<AddHouseholdScreen> {
               meterNumber: _meterCtrl.text.trim(),
               numberOfAppliances: applianceCount!,
               electricityProvider: _providerCode!,
-              billingCycleDay: int.parse(_billingDayCtrl.text.trim()),
             ));
       if (!mounted) return;
       Navigator.of(context).pop(household);
@@ -262,17 +257,7 @@ class _AddHouseholdScreenState extends State<AddHouseholdScreen> {
                 const SizedBox(height: 16),
                 _fieldRow(twoCol, _appliancesField(), _providerField()),
                 const SizedBox(height: 16),
-                InputDecorator(
-                  decoration: const InputDecoration(
-                    labelText: 'Billing Cycle Day',
-                    helperText: 'Managed by the administrator',
-                    prefixIcon: Icon(AppIcons.billingCalendar),
-                  ),
-                  child: Text(
-                    widget.editDetailsFor?.billingCycleDay?.toString() ??
-                        'Not set',
-                  ),
-                ),
+                _billingDayStatus(),
               ] else ...[
                 _field(
                   controller: _nameCtrl,
@@ -322,7 +307,7 @@ class _AddHouseholdScreenState extends State<AddHouseholdScreen> {
                     ),
                     child: const Text('Available after saving'),
                   ),
-                  _billingDayField(),
+                  _billingDayStatus(),
                 ),
               ],
               const SizedBox(height: 24),
@@ -429,20 +414,14 @@ class _AddHouseholdScreenState extends State<AddHouseholdScreen> {
     );
   }
 
-  Widget _billingDayField() => _field(
-    controller: _billingDayCtrl,
-    label: 'Billing Cycle Day',
-    hint: '1 to 31',
-    helper: 'Day of the month (1–31)',
-    icon: AppIcons.billingCalendar,
-    keyboardType: TextInputType.number,
-    formatters: [FilteringTextInputFormatter.digitsOnly],
-    last: true,
-    validator: (value) => _validateWholeNumber(
-      value,
-      label: 'Billing cycle day',
-      min: 1,
-      max: 31,
+  Widget _billingDayStatus() => InputDecorator(
+    decoration: const InputDecoration(
+      labelText: 'Billing Cycle Day',
+      helperText: 'Managed by the administrator',
+      prefixIcon: Icon(AppIcons.billingCalendar),
+    ),
+    child: Text(
+      widget.editDetailsFor?.billingCycleDay?.toString() ?? 'Not set',
     ),
   );
 
@@ -475,7 +454,6 @@ class _AddHouseholdScreenState extends State<AddHouseholdScreen> {
     TextInputType keyboardType = TextInputType.text,
     List<TextInputFormatter>? formatters,
     TextCapitalization capitalization = TextCapitalization.none,
-    bool last = false,
     bool readOnly = false,
   }) {
     return SmartTextFormField(
@@ -486,8 +464,7 @@ class _AddHouseholdScreenState extends State<AddHouseholdScreen> {
       keyboardType: keyboardType,
       inputFormatters: formatters,
       textCapitalization: capitalization,
-      textInputAction: last ? TextInputAction.done : TextInputAction.next,
-      onFieldSubmitted: last ? (_) => _save() : null,
+      textInputAction: TextInputAction.next,
       style: TextStyle(color: LandingColors.textPrimary, fontSize: 14),
       decoration: InputDecoration(
         labelText: label,

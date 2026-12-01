@@ -6,6 +6,7 @@ import 'package:e_forecast/screens/record_consumption_screen.dart';
 import 'package:e_forecast/services/api_service.dart';
 import 'package:e_forecast/theme/landing_colors.dart';
 import 'package:e_forecast/widgets/bill_upload_form.dart';
+import 'package:e_forecast/widgets/smart_text_form_field.dart';
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -36,12 +37,15 @@ Finder field(String label) => find.byWidgetPredicate(
 );
 
 Finder manualField(int row) => find
-    .byWidgetPredicate((widget) {
-      final key = widget.key;
-      return widget is TextFormField &&
-          key is ValueKey<String> &&
-          key.value.startsWith('manual-kwh-');
-    })
+    .descendant(
+      of: find.byWidgetPredicate((widget) {
+        final key = widget.key;
+        return widget is SmartTextFormField &&
+            key is ValueKey<String> &&
+            key.value.startsWith('manual-kwh-');
+      }),
+      matching: find.byType(TextFormField),
+    )
     .at(row - 1);
 
 Future<void> chooseManualPeriod(WidgetTester tester, DateTime ending) async {

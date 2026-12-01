@@ -284,7 +284,6 @@ class ApiService {
     required String meterNumber,
     required int numberOfAppliances,
     required String electricityProvider,
-    required int billingCycleDay,
   }) async {
     final result = await _request(
       '/api/households',
@@ -294,7 +293,6 @@ class ApiService {
         'meter_number': meterNumber,
         'number_of_appliances': numberOfAppliances,
         'electricity_provider': electricityProvider,
-        'billing_cycle_day': billingCycleDay,
       },
     );
     final household = _parse(() => Household.fromJson(result));

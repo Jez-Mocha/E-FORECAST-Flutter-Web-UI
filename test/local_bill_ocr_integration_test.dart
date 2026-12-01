@@ -14,6 +14,8 @@ import 'package:http/io_client.dart';
 import 'record_consumption_test.dart' show iso, manualField, tapOption;
 
 const _imagePath = String.fromEnvironment('LOCAL_OCR_BILL_PNG');
+const _adminUsername = String.fromEnvironment('LOCAL_ADMIN_USERNAME');
+const _adminPassword = String.fromEnvironment('LOCAL_ADMIN_PASSWORD');
 
 class _RealHttpOverrides extends HttpOverrides {}
 
@@ -65,6 +67,8 @@ void main() {
       expect(url.host, '127.0.0.1');
       expect(url.hasPort, isTrue);
       expect(url.port, isNot(8000));
+      expect(_adminUsername, isNotEmpty);
+      expect(_adminPassword, isNotEmpty);
 
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(1440, 1150);
@@ -72,6 +76,8 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
 
       final now = DateTime.now();
+      final username = 'web_reconciled_${now.millisecondsSinceEpoch}';
+      final password = 'Local!ocr-${now.millisecondsSinceEpoch}';
       DateTime month(int offset) => DateTime(now.year, now.month + offset);
       String monthText(int offset) => iso(month(offset)).substring(0, 7);
 
@@ -79,9 +85,9 @@ void main() {
         final homes = (await tester.runAsync(() async {
           final stamp = DateTime.now().millisecondsSinceEpoch;
           await ApiService.register(
-            username: 'web_reconciled_$stamp',
-            email: 'web_reconciled_$stamp@gmail.com',
-            password: 'local-ocr-$stamp',
+            username: username,
+            email: '$username@gmail.com',
+            password: password,
           );
           Future<Household> home(String suffix) => ApiService.createHousehold(
             householdName: 'Historical test $suffix',
@@ -89,7 +95,6 @@ void main() {
             meterNumber: '$suffix-$stamp',
             numberOfAppliances: 8,
             electricityProvider: 'ANECO',
-            billingCycleDay: 18,
           );
           return (manual: await home('MANUAL'), scan: await home('OCR'));
         }))!;
@@ -115,7 +120,11 @@ void main() {
           HistoricalConsumptionScreen(household: homes.manual),
         );
         await tester.pumpAndSettle();
-        await _submitLive(tester, find.text('Manual Input'), manualField(6));
+        await _submitLive(
+          tester,
+          find.text('Manual Input'),
+          find.byKey(ValueKey('manual-kwh-${monthText(0)}')),
+        );
         await _waitFor(
           tester,
           find.descendant(of: confirm, matching: find.text('Review entries')),
@@ -216,6 +225,15 @@ void main() {
             await ApiService.getMonthlyConsumptionHistory(id),
             hasLength(6),
           );
+          await ApiService.login(
+            usernameOrEmail: _adminUsername,
+            password: _adminPassword,
+          );
+          await ApiService.updateAdminBillingCycle(
+            householdId: id,
+            billingCycleDay: 18,
+          );
+          await ApiService.login(usernameOrEmail: username, password: password);
           final forecast = await ApiService.generateForecast(householdId: id);
           expect(forecast.month, month(1));
         });

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/eforecast_mark.dart';
+
 import '../models/auth_session.dart';
 import '../services/api_service.dart';
 import '../theme/app_icons.dart';
@@ -437,22 +439,7 @@ class _LoginScreenState extends State<LoginScreen>
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(LandingRadius.control),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.35),
-                  ),
-                ),
-                child: const Icon(
-                  Icons.bolt_rounded,
-                  color: Colors.white,
-                  size: 22,
-                ),
-              ),
+              const EForecastMark(size: 38, radius: LandingRadius.control),
               const SizedBox(width: 10),
               const Text(
                 'E-FORECAST',

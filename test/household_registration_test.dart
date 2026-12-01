@@ -14,7 +14,7 @@ import 'api_service_test.dart' show jsonResponse, testToken;
 void main() {
   tearDown(ApiService.logout);
 
-  testWidgets('saves provider and billing settings and shows the server rate', (
+  testWidgets('saves without a billing day and shows the server rate', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;
@@ -35,12 +35,12 @@ void main() {
             'address': 'Example street, Example city',
             'number_of_appliances': 4,
             'electricity_provider': 'ANECO',
-            'billing_cycle_day': 31,
           });
           return jsonResponse({
             ...payload,
             'household_id': 7,
             'rate_per_kwh': null,
+            'billing_cycle_day': null,
           }, 201);
         case '/api/electricity-rates/current':
           expect(request.url.queryParameters['household_id'], '7');
@@ -69,13 +69,14 @@ void main() {
       );
       await tester.pumpAndSettle();
       final fields = find.byType(TextFormField);
+      expect(fields, findsNWidgets(5));
+      expect(find.text('Managed by the administrator'), findsWidgets);
       for (final entry in [
         'Test home',
         'TEST-METER',
         'Example street',
         'Example city',
         '4',
-        '31',
       ].indexed) {
         await tester.enterText(fields.at(entry.$1), entry.$2);
       }
@@ -88,6 +89,7 @@ void main() {
       final household = (await saved)!;
       expect(household.ratePerKwh, isNull);
       expect(household.numberOfAppliances, 4);
+      expect(household.billingCycleDay, isNull);
 
       await tester.pumpWidget(
         MaterialApp(home: HouseholdDashboardScreen(household: household)),

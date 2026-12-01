@@ -30,7 +30,7 @@ void main() {
 
       final epoch = DateTime.now().millisecondsSinceEpoch;
       final username = 'web_test_$epoch';
-      final password = 'local-household-$epoch';
+      final password = 'Local!household-$epoch';
       await ApiService.register(
         username: username,
         email: '$username@gmail.com',
@@ -42,11 +42,10 @@ void main() {
         meterNumber: 'WEB-$epoch',
         numberOfAppliances: 68,
         electricityProvider: 'ANECO',
-        billingCycleDay: 18,
       );
       final id = household.id!;
       expect(household.numberOfAppliances, 68);
-      expect(household.billingCycleDay, 18);
+      expect(household.billingCycleDay, isNull);
 
       final updated = await ApiService.updateHouseholdDetails(
         householdId: id,
@@ -56,7 +55,7 @@ void main() {
       );
       expect(updated.meterNumber, 'NEW-$epoch');
       expect(updated.numberOfAppliances, 69);
-      expect(updated.billingCycleDay, 18);
+      expect(updated.billingCycleDay, isNull);
 
       final now = DateTime.now();
       final today = DateTime(now.year, now.month, now.day);
@@ -151,6 +150,19 @@ void main() {
       );
       expect(summary.totalKwh, 12.5);
       expect(summary.daysRecorded, 1);
+      await expectLater(
+        ApiService.generateForecast(householdId: id),
+        _apiError('BILLING_CYCLE_NOT_ASSIGNED', 422),
+      );
+      await ApiService.login(
+        usernameOrEmail: _adminUsername,
+        password: _adminPassword,
+      );
+      await ApiService.updateAdminBillingCycle(
+        householdId: id,
+        billingCycleDay: 18,
+      );
+      await ApiService.login(usernameOrEmail: username, password: password);
       final forecast = await ApiService.generateForecast(householdId: id);
       expect(forecast.month, month(1));
       expect(forecast.provider, 'ANECO');

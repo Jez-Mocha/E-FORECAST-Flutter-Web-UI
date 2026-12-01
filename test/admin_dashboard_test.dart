@@ -22,14 +22,26 @@ http.Response emptyCollection(String path) {
   return jsonResponse({name == 'consumption' ? 'records' : name: []}, 200);
 }
 
-Future<void> openDashboard(WidgetTester tester) async {
+Future<void> openDashboard(WidgetTester tester, {bool trackTheme = false}) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(1440, 1250);
   addTearDown(tester.view.resetDevicePixelRatio);
   addTearDown(tester.view.resetPhysicalSize);
   SharedPreferences.setMockInitialValues({});
   await ApiService.login(usernameOrEmail: 'example', password: 'test input');
-  await tester.pumpWidget(const MaterialApp(home: AdminDashboardScreen()));
+  await tester.pumpWidget(
+    trackTheme
+        ? ValueListenableBuilder<ThemeMode>(
+            valueListenable: ThemeController.mode,
+            builder: (context, mode, child) => MaterialApp(
+              themeMode: mode,
+              darkTheme: ThemeData.dark(),
+              home: child,
+            ),
+            child: const AdminDashboardScreen(),
+          )
+        : const MaterialApp(home: AdminDashboardScreen()),
+  );
 }
 
 Finder field(String label) => find.byWidgetPredicate(
@@ -45,7 +57,7 @@ Future<void> tap(WidgetTester tester, Finder target) async {
 void main() {
   tearDown(ApiService.logout);
 
-  testWidgets('admin edits a billing day and reloads household details', (
+  testWidgets('admin assigns a billing day and reloads household details', (
     tester,
   ) async {
     int? day;
@@ -89,7 +101,8 @@ void main() {
       await tap(tester, find.text('Household Monitoring'));
       expect(find.text('TEST-METER'), findsOneWidget);
       expect(find.text('ANECO'), findsOneWidget);
-      await tap(tester, find.text('Edit Billing Cycle'));
+      expect(find.text('Unassigned'), findsOneWidget);
+      await tap(tester, find.text('Assign Billing Cycle'));
       await tester.enterText(field('Billing Cycle Day'), '32');
       await tap(tester, find.text('Save Billing Cycle'));
       expect(find.text('Enter a whole number from 1 to 31'), findsOneWidget);
@@ -99,6 +112,7 @@ void main() {
       expect(writes, 1);
       expect(reads, 2);
       expect(find.text('26'), findsOneWidget);
+      expect(find.text('Edit Billing Cycle'), findsOneWidget);
       ApiService.logout();
       await tester.pumpWidget(const SizedBox());
     }, () => client);
@@ -192,14 +206,15 @@ void main() {
               },
             ],
           }, 200),
+          '/api/electricity-rates/residential' => jsonResponse({'rates': []}, 200),
           _ => fail('Unexpected request $path'),
         };
       });
 
       await http.runWithClient(() async {
-        await openDashboard(tester);
+        await openDashboard(tester, trackTheme: true);
         await tester.pumpAndSettle();
-        expect(find.text('Overview'), findsOneWidget);
+        expect(find.text('Overview'), findsNWidgets(2));
         expect(find.text('1'), findsNWidgets(3));
         expect(find.text('2'), findsOneWidget);
         await tap(tester, find.text('User Management'));
@@ -212,14 +227,14 @@ void main() {
         expect(find.text('Legacy daily'), findsOneWidget);
         expect(find.text('December 2026'), findsOneWidget);
         await tap(tester, find.text('Electricity Rates'));
-        expect(find.text('Rate History'), findsOneWidget);
+        expect(find.text('Rate history'), findsOneWidget);
         expect(find.text('https://example.org/rates'), findsOneWidget);
         expect(find.text('Legacy / Unassigned'), findsOneWidget);
-        expect(requests.toSet().length, 5);
-        expect(requests.length, 5);
+        expect(requests.toSet().length, 6);
+        expect(requests.length, 6);
         await tap(tester, find.byTooltip('Switch to dark mode'));
         expect(
-          Theme.of(tester.element(find.text('Overview'))).brightness,
+          Theme.of(tester.element(find.text('Rate history'))).brightness,
           Brightness.dark,
         );
         tester.view.physicalSize = const Size(390, 850);
@@ -273,7 +288,8 @@ void main() {
         await tester.pumpAndSettle();
         await tap(tester, find.text('Electricity Rates'));
         expect(find.text('No rate records found.'), findsOneWidget);
-        await tap(tester, find.text('Save Rate'));
+        await tap(tester, find.text('Add provider rate'));
+        await tap(tester, find.text('Save rate'));
         expect(find.text('Choose a provider.'), findsOneWidget);
         expect(find.text('Choose the billing period start.'), findsOneWidget);
         expect(savedRate, isNull);
@@ -284,7 +300,7 @@ void main() {
         await tap(tester, find.text('OK'));
         await tap(tester, field('Billing Period End'));
         await tap(tester, find.text('OK'));
-        await tap(tester, find.text('Save Rate'));
+        await tap(tester, find.text('Save rate'));
         expect(
           find.text('Enter the official publication URL.'),
           findsOneWidget,
@@ -294,19 +310,13 @@ void main() {
           'https://example.org/notice',
         );
         await tester.enterText(field('Remarks (optional)'), 'Test notice');
-        await tap(tester, find.text('Save Rate'));
+        await tap(tester, find.text('Save rate'));
         expect(rateReads, 2);
         expect(find.text('8.1250'), findsOneWidget);
         expect(find.text('https://example.org/notice'), findsOneWidget);
         expect(find.text('Electricity rate saved.'), findsOneWidget);
-        expect(
-          tester
-              .widget<FormField<String>>(
-                find.byType(DropdownButtonFormField<String>),
-              )
-              .initialValue,
-          isNull,
-        );
+        expect(find.text('Save rate'), findsNothing);
+        expect(find.text('Add provider rate'), findsOneWidget);
         ApiService.logout();
         await tester.pumpWidget(const SizedBox());
       }, () => client);
@@ -329,7 +339,7 @@ void main() {
 
     await http.runWithClient(() async {
       await openDashboard(tester);
-      expect(find.text('Loading'), findsWidgets);
+      expect(find.text('Loading…'), findsWidgets);
       pending.complete(
         jsonResponse({
           'error': {'message': 'Unavailable'},
@@ -370,12 +380,12 @@ void main() {
         await openDashboard(tester);
         await tester.pumpAndSettle();
         expect(
-          find.textContaining('Administrator access required'),
+          find.text('Sign in with an administrator account to continue.'),
           findsOneWidget,
         );
         expect(find.text('Overview'), findsNothing);
         expect(find.text('Electricity Rates'), findsNothing);
-        expect(requests, role == adminRole ? 5 : 0);
+        expect(requests, role == adminRole ? 6 : 0);
         ApiService.logout();
         await tester.pumpWidget(const SizedBox());
       }, () => client);
